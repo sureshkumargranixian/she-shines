@@ -1,0 +1,214 @@
+# SHE SHINES
+
+Women's lifestyle e-commerce: imitation jewellery, footwear, bags, wallets, gifts, watches and beauty. Built for India, starting with Tamil Nadu.
+
+The store and its owner's dashboard are one Next.js application backed by PostgreSQL. Every customer-facing word, image, price, banner, menu, policy and homepage section comes from the database and is edited at **`/admin`**.
+
+---
+
+## 1. Quick start (development)
+
+Requirements: Node 20+ (tested on 22), PostgreSQL 14+ (tested on 16).
+
+```bash
+cp .env.example .env            # then edit DATABASE_URL and AUTH_SECRET
+npm install
+npm run db:migrate              # applies prisma/migrations
+npm run db:seed                 # demo catalogue, content, customers & orders
+npm run dev                     # http://localhost:3000
+```
+
+The demo photos are already in `public/images/demo`. `npm run images:fetch` downloads them again from Unsplash (free licence) if they are ever removed.
+
+## 2. Logins (development only)
+
+| Where | Login | Password / code | Can do |
+|---|---|---|---|
+| Admin `/admin` | `owner@sheshines.in` | `SheShines@2026` | Everything (Super admin) |
+| Admin | `manager@sheshines.in` | `Manager@2026` | Everything except admin users |
+| Admin | `editor@sheshines.in` | `Editor@2026` | Catalogue, website content, marketing |
+| Admin | `support@sheshines.in` | `Support@2026` | Orders, returns, customers |
+| Store `/login` | any 10-digit Indian mobile, e.g. `98765 43210` | **last 5 digits** of the number, e.g. `43210` | Customer account |
+
+**Change every admin password before going live** (Admin → Admin Users & Roles).
+
+The development OTP runs only when `AUTH_DEV_OTP="true"` **and** `APP_ENV` is not `production`. Setting `APP_ENV="production"` switches it off regardless of any other setting, and a unit test checks this. A yellow strip across the top of the store says when development OTP is active.
+
+Demo coupons: `SHINE10` (10% off, first order), `GLOW15`, `JEWEL20`, `FLAT100`, `FREESHIP`.
+
+## 3. Architecture
+
+```
+Next.js 16 (App Router, React 19, TypeScript, Tailwind CSS 4)
+│
+├─ src/app/(store)/…        Customer website — server-rendered from the database
+├─ src/app/admin/…          Owner dashboard (/admin) — separate layout, noindex
+├─ src/app/api/…            JSON APIs (store, checkout, payments webhook, admin)
+├─ src/proxy.ts             Same-origin (CSRF) check on every write; admin redirects
+│
+├─ src/lib/
+│   ├─ pricing.ts           Single source of truth for discounts, coupons, shipping, COD fee
+│   ├─ cart.ts / orders.ts  Server-side cart, stock reservation, order creation
+│   ├─ payments/            Razorpay order, signature verification, webhook, refunds
+│   ├─ auth/                OTP (dev + SMS), customer & admin sessions (signed JWT cookies)
+│   ├─ admin/               Resource registry, RBAC, analytics, reports, import/export
+│   ├─ storage.ts           Image upload: type sniffing, sharp re-encode → local disk or S3/R2
+│   ├─ sanitize.ts          HTML sanitising for admin-written rich text
+│   └─ settings.ts          Typed site settings (header, footer, shipping, SEO, social…)
+│
+└─ prisma/                  Schema, migrations, seed
+```
+
+**Key decisions**
+
+- **Money is stored as whole rupees** (integers). All totals are recalculated on the server from current prices and stock at checkout. Browser prices are never trusted.
+- **The homepage is a list of sections** stored as `ContentDocument "home"` with `draft` and `published` copies. The Home Page Builder edits the draft. `/?preview=draft` shows it to signed-in admins only. Publish makes it live with no redeploy.
+- **Generic admin resources.** About 20 admin screens (categories, banners, coupons, menus, FAQs, delivery zones and more) are driven by one typed field registry (`src/lib/admin/resources.ts`). Adding a field to a screen is a one-line change.
+- **Category-specific product fields** are database rows (Admin → Product Attributes), grouped by jewellery, footwear, bags, watches, gifts and makeup. The product form shows only the group that matches the chosen category.
+- **Variants** (size or shade, plus colour) carry their own SKU, price and stock. Product stock is the sum of its active variants.
+
+## 4. Database schema
+
+There are 39 tables in `prisma/schema.prisma`. The main groups:
+
+| Area | Tables |
+|---|---|
+| Catalogue | `Category` (self-referencing for subcategories), `Brand`, `Product`, `ProductImage` (≤5, ordered), `ProductVariant`, `AttributeDefinition` |
+| Merchandising | `Collection` + `CollectionProduct`, `PriceCollection`, `Banner`, `PromoMessage`, `SearchTerm`, `SearchLog` |
+| Content | `ContentDocument` (homepage draft/published), `Page` (policies, about, contact: draft/published), `Faq`, `MenuItem` (header & footer), `Setting` (JSON per group) |
+| Customers | `Customer`, `OtpRequest`, `Address`, `Cart` + `CartItem`, `WishlistItem`, `Review` |
+| Orders | `Order`, `OrderItem` (price snapshot), `OrderStatusHistory`, `Payment`, `WebhookEvent` (idempotency), `ReturnRequest`, `Coupon`, `DeliveryZone` |
+| Operations | `AdminUser`, `AuditLog`, `Notification`, `BulkEnquiry`, `ContactMessage`, `MessageLog` |
+
+## 5. Migrations
+
+```bash
+npm run db:migrate:dev -- --name describe_change   # development: create a migration after editing schema.prisma
+npm run db:migrate                                 # production: apply pending migrations (prisma migrate deploy)
+npm run db:reset                                   # development only: drop, re-migrate and re-seed
+```
+
+## 6. Admin dashboard
+
+Open **`/admin`**. Sections are grouped in the sidebar, and the "Find a section" box filters them. Each role sees only what it may use, and the server enforces the same rules on every API call.
+
+- **Overview:** dashboard (revenue today, this month and all time; order states; customers; sales chart; category sales; best sellers; low stock; recent orders; date filters), reports with CSV/Excel export, notifications, activity log.
+- **Sales:** orders (search, filter, status, tracking, invoice, refunds, notes, CSV export), returns, payments, customers (block or unblock), bulk enquiries (New → Contacted → Quoted → Converted → Closed), contact messages, reviews.
+- **Catalogue:** products (grouped form, up to 5 photos with drag-to-reorder and main-photo selection, variants, duplicate, bulk publish, CSV/Excel import and export), inventory, categories and subcategories (images, order, SEO, on/off), brands, variants, product attributes.
+- **Website:** Home Page Builder (drag-and-drop sections, show/hide, schedule, per-section content and products, Preview, Save draft, Publish), hero banners (desktop and mobile images, schedule), promo strip, header, navigation menus, footer, pages (rich text, draft/preview/publish), FAQs, social media, SEO.
+- **Marketing:** coupons and offers (percentage, fixed or free shipping; category or product scope; minimum order; maximum discount; usage limits; dates), featured collections, price-based collections, popular searches, wishlist analytics.
+- **Settings:** general, location, delivery zones and PIN codes, shipping and free-shipping threshold, payment methods, return rules, search, notifications, analytics IDs (GA4, Meta Pixel), SEO (Search Console verification), admin users and roles.
+
+Before launch, `npm run db:clear-demo` removes the demo orders, reviews, customers and enquiries but keeps the catalogue and content for you to edit.
+
+## 7. Environment variables
+
+See `.env.example`.
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `DATABASE_URL` | yes | PostgreSQL connection string |
+| `APP_URL` | yes | Public site URL, used for canonical links, the sitemap and the CSRF origin check |
+| `AUTH_SECRET` | yes | 32+ random characters (`openssl rand -hex 32`). The app refuses to start sessions in production without it. |
+| `APP_ENV` | yes | `production` on the live site. This hard-disables the development OTP. |
+| `AUTH_DEV_OTP` | dev only | `true` turns on the "last 5 digits" OTP outside production |
+| `UPLOAD_DIR` | local storage | Folder for uploaded images (default `./storage/uploads`) |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | for online payments | Turns on UPI, cards and net banking. Without them only Cash on Delivery is offered. |
+| `RAZORPAY_WEBHOOK_SECRET` | for online payments | Verifies `POST /api/payments/razorpay/webhook` |
+| `SMS_PROVIDER` + `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID` **or** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | for production login | Sends real OTP and order SMS |
+| `RESEND_API_KEY`, `EMAIL_FROM` | optional | Order emails to customers who added an email |
+| `STORAGE_DRIVER=s3` + `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL` | recommended in production | Store images in S3 or Cloudflare R2 instead of local disk |
+
+Analytics IDs, WhatsApp number, social links and store contact details are **not** environment variables. They are set in Admin → Settings.
+
+## 8. External integrations still pending (need your accounts or keys)
+
+| Integration | Status | What is needed |
+|---|---|---|
+| **Razorpay** (UPI, cards, net banking) | Fully built: server-created orders, checkout widget, HMAC signature verification, webhook with idempotency, refunds from the order screen | Razorpay account and KYC → API keys. Add a webhook to `https://<your-domain>/api/payments/razorpay/webhook` for `payment.captured`, `order.paid`, `payment.failed` and `refund.processed`, with the same secret as `RAZORPAY_WEBHOOK_SECRET`. |
+| **SMS OTP** (MSG91 or Twilio) | Built: hashed 6-digit codes, 5-minute expiry, 5 attempts, resend cooldown, rate limits per number and IP | Provider account. MSG91 also needs a DLT-approved OTP template (an Indian requirement). |
+| **Email** (Resend) | Built: order-confirmation mail to customers who gave an email, plus a new-order mail to the store | Resend API key and a verified sending domain |
+| **Image storage** (S3 or R2) | Built (S3-compatible signed upload via `aws4fetch`) | Bucket, keys and a public URL/CDN. Add the host to `images.remotePatterns` and the CSP `img-src` in `next.config.ts`. |
+| **Google Analytics 4 / Meta Pixel** | Built: scripts load only when an ID is set; ecommerce events (view_item, add_to_cart, begin_checkout, purchase) | Measurement ID / Pixel ID in Admin → Settings → Analytics |
+| **Google Search Console** | Built: verification meta tag, `/sitemap.xml`, `/robots.txt` | Verification code in Admin → Settings → SEO, then submit the sitemap |
+| **WhatsApp Business** | Built: floating chat button and order-help links (wa.me) | Business number in Admin → Settings → General. Automated WhatsApp messages need the WhatsApp Business API (not included). |
+| **Instagram feed** | Not built: Instagram and Facebook links and icons only | A Meta app with Instagram Basic Display/Graph access |
+
+Nothing in the app pretends an integration works. Without keys, online payment methods appear as "Coming soon" in checkout and the API refuses them. SMS and email are logged to `MessageLog` and marked as not sent.
+
+## 9. Deployment
+
+Any Node host with PostgreSQL works (a VPS, Railway, Render, Fly.io; Vercel together with Neon or Supabase).
+
+```bash
+npm ci
+npm run db:migrate
+npm run build
+npm start                       # keep it running with a process manager (pm2, systemd)
+```
+
+- Put the app behind HTTPS (a reverse proxy or the host's TLS). Session cookies are marked `Secure` whenever `APP_URL` starts with `https://`.
+- With local image storage on a VPS, keep `UPLOAD_DIR` on a persistent disk. On serverless or multi-instance hosts, use `STORAGE_DRIVER=s3`.
+- The rate limiter is in memory, one counter per instance. Across several instances, swap `src/lib/rate-limit.ts` for Redis (Upstash).
+- **Backups:** turn on the managed database's daily snapshots and point-in-time recovery, or on a VPS run a cron job such as `pg_dump -Fc $DATABASE_URL > /backups/sheshines-$(date +%F).dump`, keep 14 days, and copy the files off the server (for example `rclone` to S3 or R2). Back up `UPLOAD_DIR` too if images are stored locally. Test a restore once a month with `pg_restore -d <scratch-db> file.dump`.
+
+## 10. Tests
+
+```bash
+npm run typecheck               # tsc --noEmit
+npm test                        # unit tests (pricing, security)
+npm run build && npm start      # then, in another terminal:
+npm run test:e2e                # Playwright journeys against http://localhost:3000 (BASE_URL to change)
+```
+
+The end-to-end suite makes four admin login attempts. Admin login allows 10 attempts per IP every 15 minutes, so restart the server between back-to-back runs. Set `SHOTS=<folder>` to save screenshots.
+
+**Results, last run (production build, freshly seeded database):**
+
+- Type check: clean. Production build: succeeds.
+- Unit tests: **23 / 23 passed.**
+  - Pricing: discount %, coupon rules (minimum, cap, scope, first order, free shipping), free-shipping threshold, COD fee, express delivery.
+  - Security: Razorpay payment signature and webhook verification; dev OTP is impossible in production; image type sniffing; HTML sanitising (script, event handler and `javascript:` removal); safe links; phone normalising; CSV formula-injection guard; role permissions; product validation.
+- End-to-end: **36 / 36 passed.**
+  - Customer, on a phone: home → search (live suggestions and no-results help) → category filter and sort → product (SKU, PIN delivery check) → guest wishlist → add to bag → cart persists after reload → coupon → login with OTP → guest wishlist merged into the account → checkout (details, address, delivery speed) → online payment correctly refused without keys → Cash on Delivery → confirmation → My Orders and invoice → cancel order. No console errors.
+  - Admin, on desktop: login form → wrong password rejected → create category → add product with uploaded photo → publish → live on the store → edit price → store updated → update stock → order status, tracking and invoice → home builder → report CSV export → clean-up. No console errors.
+  - Security: anonymous admin API refused (401); cross-site POST blocked (403); Editor refused on orders; Support refused on catalogue edits; a fake image upload rejected.
+  - Layout: no sideways scrolling at 390, 768, 1280 and 1440 px; admin usable on a phone.
+
+Bugs found and fixed during testing:
+- Admin categories created without a typed slug failed.
+- Screen-reader-only labels made admin tables scroll sideways on phones.
+- The dashboard grid overflowed on phones.
+- Header menus spilled off-screen on tablets.
+- The mobile tab bar's counts had no accessible name.
+- The order confirmation could open scrolled down.
+- Hero text was hard to read over bright photos.
+- Plus several hydration and client/server import errors.
+
+## 11. Production launch checklist
+
+- [ ] `APP_ENV=production` (the development OTP is now off) and `AUTH_DEV_OTP` removed
+- [ ] `AUTH_SECRET` set to a fresh 32+ character random value
+- [ ] `APP_URL` set to the real https domain
+- [ ] `npm run db:migrate` on the production database, then `npm run db:seed` **once** for the starter content, then `npm run db:clear-demo`
+- [ ] Change all four demo admin passwords, or delete those users and create real ones
+- [ ] Replace demo products, photos, banners and reviews with your own (all in /admin)
+- [ ] Edit About, Contact, Shipping, Returns, Privacy and Terms pages (Admin → Pages). The demo text is a starting point, not legal advice.
+- [ ] Store name, address, GSTIN, phone, email and WhatsApp in Admin → Settings → General (they appear on invoices)
+- [ ] Delivery zones and PIN codes, shipping fees and free-shipping threshold checked
+- [ ] SMS provider keys set and a real OTP tested on your own phone
+- [ ] Razorpay live keys and webhook set, then a ₹1 test payment and a refund made
+- [ ] Email (Resend) domain verified, if used
+- [ ] Image storage moved to S3 or R2 (or a persistent disk confirmed)
+- [ ] GA4, Meta Pixel and Search Console IDs added. Sitemap submitted.
+- [ ] Database backups scheduled and one restore tested
+- [ ] HTTPS on; test `/admin` login lockout and that `/admin` is not indexed (it sends `noindex`)
+- [ ] Full order placed on a real phone: browse → pay → confirmation SMS → mark shipped in admin → tracking visible to the customer
+
+## Design notes
+
+- **Palette:** white `#ffffff`, charcoal ink `#231c20`, champagne gold `#c6a36a` (deep `#8c6a35` for text, `#a8742a` for chart marks), blush `#f7e1e1`, rose accent `#b5485d` and mist grey `#f6f4f2`.
+- **Type:** Bodoni Moda for display and Jost for interface text. Rounded pill buttons, soft shadows, glass header, one reveal animation per view, and `prefers-reduced-motion` respected.
+- **Mobile first:** sticky search header, bottom tab bar (Home, Categories, Wishlist, Bag, Account), two-up product grids and a slide-in filter panel.
+- **Design references:** Zara, H&M, Nykaa, Myntra and Ajio were studied for patterns only (discovery rails, slide-in filters, stepper checkout). No branding or layouts were copied.
+- **Design skills:** the design work used the Claude Code skills available in this environment, *frontend-design* and *dataviz* (chart colours checked with its palette validator). No third-party GitHub skill was installed. Skill marketplaces could not be verified from this sandbox, and the brief says not to install unverified repositories.

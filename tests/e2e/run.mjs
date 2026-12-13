@@ -1,0 +1,462 @@
+// End-to-end journeys for SHE SHINES (Playwright, Chromium).
+// Usage: start the app (npm run dev or npm start), then: npm run test:e2e
+// Env: BASE_URL (default http://localhost:3000), SHOTS=dir to save screenshots.
+import { createRequire } from "node:module";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+
+const BASE = process.env.BASE_URL || "http://localhost:3000";
+const SHOTS = process.env.SHOTS || "";
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+const results = [];
+let browser;
+let ownerState; // admin session reused so the login rate limit (10 / 15 min per IP) is not exhausted
+
+async function step(name, fn) {
+  const t = Date.now();
+  try {
+    await fn();
+    results.push({ name, ok: true, ms: Date.now() - t });
+    console.log(`  ✔ ${name}`);
+  } catch (e) {
+    results.push({ name, ok: false, ms: Date.now() - t, error: String(e?.message || e).split("\n")[0] });
+    console.log(`  ✘ ${name}\n      ${String(e?.message || e).split("\n").slice(0, 3).join("\n      ")}`);
+  }
+}
+
+function expect(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
+
+async function shot(page, name) {
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: false, caret: "initial" });
+}
+
+function watchErrors(page) {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && !/favicon|Failed to load resource/.test(m.text()) && errors.push(m.text()));
+  return errors;
+}
+
+async function newContext(opts = {}) {
+  return browser.newContext({ baseURL: BASE, extraHTTPHeaders: { origin: BASE }, ...opts });
+}
+
+// Random phone so repeated runs create fresh customers; dev OTP = last 5 digits.
+const phone = "9" + String(Math.floor(100000000 + Math.random() * 899999999));
+const otp = phone.slice(-5);
+const stamp = Date.now().toString(36).toUpperCase();
+
+async function customerJourney() {
+  console.log("\nCustomer journey (mobile 390×844)");
+  const ctx = await newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  const errors = watchErrors(page);
+  let productUrl = "";
+  let orderNumber = "";
+
+  await step("Home page renders sections from the database", async () => {
+    await page.goto("/");
+    await page.getByRole("link", { name: /SHE SHINES/i }).first().waitFor();
+    const cats = await page.locator('a[href^="/c/"]').count();
+    expect(cats >= 7, `expected ≥7 category links, got ${cats}`);
+    const cards = await page.locator('a[href^="/p/"]').count();
+    expect(cards >= 4, `expected product cards, got ${cards}`);
+    await shot(page, "m-home");
+  });
+
+  await step("Search suggests products by name", async () => {
+    const input = page.getByPlaceholder(/What are you looking for/i).locator("visible=true").first();
+    await input.click();
+    await input.fill("jhumka");
+    await page.locator('a[href^="/p/"]').filter({ hasText: /jhumka/i }).first().waitFor({ timeout: 8000 });
+    await input.press("Enter");
+    await page.waitForURL(/\/search\?q=jhumka/);
+    const n = await page.locator('main a[href^="/p/"]').count();
+    expect(n > 0, "search results page has no products");
+  });
+
+  await step("Search with no results offers help", async () => {
+    await page.goto("/search?q=zzqxnotathing");
+    await page.getByText(/couldn.t find|no results|no products/i).first().waitFor();
+  });
+
+  await step("Category listing: filter + sort by price", async () => {
+    await page.goto("/c/imitation-jewellery?sort=price-asc");
+    await page.locator('main a[href^="/p/"]').first().waitFor();
+    const prices = await page.locator("[data-price]").evaluateAll((els) => els.map((e) => Number(e.getAttribute("data-price"))));
+    if (prices.length > 1) {
+      const sorted = [...prices].sort((a, b) => a - b);
+      expect(JSON.stringify(prices) === JSON.stringify(sorted), `prices not ascending: ${prices.join(",")}`);
+    }
+    await page.goto("/c/imitation-jewellery?maxPrice=299");
+    const filtered = await page.locator("[data-price]").evaluateAll((els) => els.map((e) => Number(e.getAttribute("data-price"))));
+    expect(filtered.every((p) => p <= 299), `filter leak: ${filtered.join(",")}`);
+    await shot(page, "m-category");
+  });
+
+  await step("Product page shows price, SKU and delivery check", async () => {
+    await page.goto("/c/bags");
+    const first = page.locator('main a[href^="/p/"]').first();
+    productUrl = await first.getAttribute("href");
+    await page.goto(productUrl);
+    await page.getByTestId("add-to-cart").waitFor();
+    await page.getByText(/Code:|SKU/).first().waitFor();
+    await page.getByLabel("PIN code").fill("600040");
+    await page.getByRole("button", { name: /^check$/i }).click();
+    await page.getByText(/deliver|arrives|days/i).first().waitFor();
+    await shot(page, "m-product");
+  });
+
+  await step("Wishlist: save as guest and see it on wishlist page", async () => {
+    const heart = page.getByRole("button", { name: /to wishlist/i }).locator("visible=true").first();
+    await heart.click();
+    await page.getByRole("link", { name: /Wishlist, 1 item/i }).locator("visible=true").first().waitFor({ timeout: 8000 });
+    await page.goto("/wishlist");
+    await page.getByRole("button", { name: /Move to bag/i }).first().waitFor();
+  });
+
+  await step("Add to bag updates the header count", async () => {
+    await page.goto(productUrl);
+    await page.getByRole("button", { name: "Increase quantity" }).click();
+    await page.getByTestId("add-to-cart").click();
+    await page.getByRole("link", { name: /(Shopping bag|Bag), 2 items/i }).locator("visible=true").first().waitFor({ timeout: 8000 });
+  });
+
+  await step("Cart persists across reload; coupon SHINE10 applies", async () => {
+    await page.goto("/cart");
+    await page.getByText("Order summary").first().waitFor();
+    await page.reload();
+    await page.getByText("Order summary").first().waitFor();
+    await page.locator("#coupon").fill("SHINE10");
+    await page.getByRole("button", { name: "Apply" }).click();
+    await page.getByText(/Coupon \(SHINE10\)/).first().waitFor({ timeout: 8000 });
+    await shot(page, "m-cart");
+  });
+
+  await step("Checkout requires login (dev OTP = last 5 digits)", async () => {
+    await page.goto("/checkout");
+    await page.waitForURL(/\/login/);
+    await page.locator("#phone").fill(phone);
+    await page.getByRole("button", { name: /Send code/i }).click();
+    await page.locator("#otp").fill(otp);
+    await page.getByRole("button", { name: /Verify/i }).click();
+    await page.locator("#name").fill("Test Shopper");
+    await page.getByRole("button", { name: /^Continue$/ }).click();
+    await page.waitForURL(/\/checkout/);
+  });
+
+  await step("Guest wishlist merged into account after login", async () => {
+    await page.goto("/wishlist");
+    await page.getByRole("button", { name: /Move to bag/i }).first().waitFor({ timeout: 8000 });
+    expect(!(await page.getByText(/Saved on this device/).count()), "wishlist still device-only after login");
+    await page.getByRole("link", { name: /Wishlist, 1 item/i }).locator("visible=true").first().waitFor();
+  });
+
+  await step("Checkout: details → address → delivery → online refused → COD → confirmation", async () => {
+    await page.goto("/checkout");
+    const name = page.locator("#co-name");
+    if (await name.isVisible().catch(() => false)) {
+      await name.fill("Test Shopper");
+      await page.getByRole("button", { name: /^Continue$/ }).first().click();
+    }
+    const pin = page.locator("#ad-pincode");
+    await pin.waitFor({ timeout: 8000 });
+    const fields = { name: "Test Shopper", phone, pincode: "600040", house: "12B", street: "2nd Avenue", area: "Anna Nagar", city: "Chennai", district: "Chennai" };
+    for (const [k, v] of Object.entries(fields)) {
+      const f = page.locator(`#ad-${k}`);
+      if (await f.count()) await f.fill(v);
+    }
+    const state = page.locator("#ad-state");
+    if ((await state.evaluate((e) => e.tagName)) === "SELECT") await state.selectOption("Tamil Nadu");
+    else await state.fill("Tamil Nadu");
+    await page.getByRole("button", { name: /Save & deliver here/i }).click();
+    await page.getByRole("button", { name: /Continue to payment/i }).click();
+    await page.getByText(/Online payments .* being set up|Cash on Delivery/).first().waitFor();
+    // Without Razorpay keys, online methods are disabled in the UI and refused by the API (no fake success).
+    expect(await page.locator('input[name="pay"]').first().isDisabled(), "UPI option should be disabled without gateway keys");
+    const r = await page.request.post("/api/checkout", { data: { name: "Test Shopper", method: "standard", paymentMethod: "UPI", address: { fullName: "Test Shopper", phone, house: "12B", street: "2nd Avenue", area: "Anna Nagar", city: "Chennai", district: "Chennai", state: "Tamil Nadu", pincode: "600040" } } });
+    const j = await r.json();
+    expect(r.status() === 400 && /isn't available/.test(j.error), `online checkout should be refused, got ${r.status()} ${JSON.stringify(j)}`);
+    await page.getByText("Cash on Delivery", { exact: true }).click();
+    await shot(page, "m-checkout");
+    await page.getByTestId("place-order").click();
+    await page.waitForURL(/\/order\//, { timeout: 15000 });
+    orderNumber = decodeURIComponent(page.url().split("/order/")[1].split("?")[0]);
+    await page.getByText(orderNumber).first().waitFor();
+    await shot(page, "m-confirmation");
+  });
+
+
+  await step("Order appears in My Orders with invoice", async () => {
+    await page.goto("/account/orders");
+    await page.getByText(orderNumber).first().waitFor();
+    const inv = await page.request.get(`/account/orders/${orderNumber}/invoice`);
+    expect(inv.ok(), `invoice ${inv.status()}`);
+  });
+
+  await step("Customer can cancel a pending order", async () => {
+    await page.goto(`/account/orders/${orderNumber}`);
+    await page.getByRole("button", { name: "Cancel order" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("#oa-reason").selectOption("Ordered by mistake");
+    await dialog.getByRole("button", { name: "Cancel order" }).click();
+    await page.getByText("Order cancelled").first().waitFor({ timeout: 8000 });
+    await page.getByText(/Cancelled/).first().waitFor({ timeout: 8000 });
+  });
+
+  await step("No uncaught console errors during the journey", async () => {
+    expect(errors.length === 0, errors.slice(0, 3).join(" | "));
+  });
+
+  await ctx.close();
+  return orderNumber;
+}
+
+async function adminLogin(ctx, email, password) {
+  const r = await ctx.request.post("/api/admin/auth/login", { data: { email, password } });
+  expect(r.ok(), `admin login ${email} → ${r.status()}`);
+}
+
+async function adminJourney() {
+  console.log("\nAdmin journey (desktop 1440×900)");
+  const ctx = await newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errors = watchErrors(page);
+  const catName = `E2E Hair Accessories ${stamp}`;
+  const sku = `E2E-${stamp}`;
+  let catId = "";
+  let productId = "";
+
+  await step("Admin login form", async () => {
+    await page.goto("/admin");
+    await page.waitForURL(/\/admin\/login/);
+    await page.getByLabel(/email/i).fill("owner@sheshines.in");
+    await page.getByLabel(/password/i).fill("SheShines@2026");
+    await page.getByRole("button", { name: /sign in|log in/i }).click();
+    await page.waitForURL(/\/admin\/?$/);
+    await page.getByText(/revenue/i).first().waitFor();
+    ownerState = await ctx.storageState();
+    await shot(page, "a-dashboard");
+  });
+
+  await step("Wrong password is rejected", async () => {
+    const c2 = await newContext();
+    const r = await c2.request.post("/api/admin/auth/login", { data: { email: "owner@sheshines.in", password: "nope-nope-nope" } });
+    expect(r.status() === 401 || r.status() === 400, `got ${r.status()}`);
+    await c2.close();
+  });
+
+  await step("Create a category", async () => {
+    const r = await page.request.post("/api/admin/r/categories", { data: { name: catName, description: "Clips, bands and scrunchies", active: true, showOnHome: true } });
+    const j = await r.json();
+    expect(r.ok(), `create category ${r.status()} ${JSON.stringify(j)}`);
+    catId = j.row?.id || j.id;
+    await page.goto("/admin/r/categories");
+    await page.getByText(catName).first().waitFor();
+  });
+
+  await step("Add a product with an uploaded image via the form, then publish", async () => {
+    await page.goto("/admin/products/new");
+    await page.locator("#name").fill(`E2E Pearl Hair Clip ${stamp}`);
+    await page.locator("#sku").fill(sku);
+    await page.locator("#cat").selectOption(catId);
+    await page.locator("#mrp").fill("499");
+    await page.locator("#price").fill("349");
+    const stock = page.locator("#stock");
+    if (await stock.isEditable()) await stock.fill("20");
+    // Upload a real JPEG generated with sharp.
+    const sharp = require("sharp");
+    const img = await sharp({ create: { width: 800, height: 800, channels: 3, background: "#e9d3c0" } }).jpeg().toBuffer();
+    const file = path.join(tmpdir(), `e2e-${stamp}.jpg`);
+    writeFileSync(file, img);
+    await page.locator('input[type="file"]').first().setInputFiles(file);
+    await page.locator('img[src*="/media/"]').first().waitFor({ timeout: 15000 });
+    await shot(page, "a-product-form");
+    await page.getByRole("button", { name: "Save & publish" }).click();
+    await page.waitForURL(/\/admin\/products\/(?!new)[a-z0-9]+/i, { timeout: 15000 });
+    productId = page.url().split("/admin/products/")[1];
+  });
+
+  let slug = "";
+  await step("Published product is live on the storefront", async () => {
+    const r = await page.request.get(`/api/admin/r/categories/${catId}`);
+    expect(r.ok(), "category fetch");
+    const search = await page.request.get(`/api/search/suggest?q=${encodeURIComponent(sku)}`);
+    const j = await search.json();
+    const hit = JSON.stringify(j).match(/"slug":"(e2e-pearl-hair-clip[^"]*)"/);
+    expect(hit, `SKU search did not find product: ${JSON.stringify(j).slice(0, 200)}`);
+    slug = hit[1];
+    const p = await ctx.newPage();
+    await p.goto(`/p/${slug}`);
+    await p.getByText(`E2E Pearl Hair Clip ${stamp}`).first().waitFor();
+    await p.locator("main").getByText("₹349", { exact: true }).locator("visible=true").first().waitFor();
+    await p.close();
+  });
+
+  await step("Edit product price; storefront reflects it", async () => {
+    await page.goto(`/admin/products/${productId}`);
+    await page.locator("#price").fill("299");
+    const [resp] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/admin/products/${productId}`) && r.request().method() === "PUT"),
+      page.getByRole("button", { name: /^Save$/ }).click(),
+    ]);
+    expect(resp.ok(), `save ${resp.status()} ${await resp.text()}`);
+    const p = await ctx.newPage();
+    await p.goto(`/p/${slug}`);
+    await p.locator("main").getByText("₹299", { exact: true }).locator("visible=true").first().waitFor();
+    await p.close();
+  });
+
+  await step("Update stock in Inventory", async () => {
+    const r = await page.request.post("/api/admin/inventory", { data: { items: [{ productId, stock: 7 }] } });
+    expect(r.ok(), `inventory ${r.status()} ${await r.text()}`);
+    const g = await page.request.get(`/api/admin/r/variants?q=${sku}`);
+    await page.goto(`/admin/inventory?q=${sku}`);
+    await page.getByText(sku).first().waitFor();
+    expect(g.status() < 500, "variants list");
+  });
+
+  await step("Orders: open, change status, add tracking, print invoice", async () => {
+    // Use an open order; repeated runs may have progressed them all, so fall back to a shipped one.
+    let link;
+    for (const st of ["open", "SHIPPED", "OUT_FOR_DELIVERY"]) {
+      await page.goto(`/admin/orders?status=${st}`);
+      link = page.locator('main a[href^="/admin/orders/"]').locator("visible=true").first();
+      if (await link.count()) break;
+    }
+    await link.click();
+    await page.waitForURL(/\/admin\/orders\/[a-z0-9]+/i);
+    const id = page.url().split("/admin/orders/")[1];
+    const radios = page.getByRole("radio");
+    if (await radios.count()) {
+      const label = (await radios.first().innerText()).trim();
+      page.once("dialog", (d) => d.accept());
+      await page.getByRole("button", { name: "Update status" }).click();
+      await page.getByText(new RegExp(`marked ${label}`, "i")).first().waitFor({ timeout: 8000 });
+    }
+    await page.getByLabel("Courier").fill("Delhivery");
+    await page.getByLabel("Tracking number").fill(`TRK${stamp}`);
+    await page.getByRole("button", { name: /save tracking/i }).click();
+    await page.getByText("Tracking saved").first().waitFor({ timeout: 8000 });
+    await shot(page, "a-order");
+    const inv = await page.request.get(`/admin/invoice/${id}`);
+    expect(inv.ok(), `invoice ${inv.status()}`);
+  });
+
+  await step("Home builder loads with draft, preview and publish controls", async () => {
+    await page.goto("/admin/home-builder");
+    await page.getByRole("button", { name: /Publish/i }).first().waitFor();
+    await shot(page, "a-home-builder");
+  });
+
+  await step("Reports export CSV", async () => {
+    const r = await page.request.get("/api/admin/reports/export?type=sales&range=30d&format=csv");
+    expect(r.ok(), `export ${r.status()}`);
+    expect((await r.text()).split("\n").length > 1, "empty CSV");
+  });
+
+  await step("Clean up: delete test product and category", async () => {
+    const d = await page.request.delete(`/api/admin/products/${productId}`);
+    expect(d.ok(), `delete product ${d.status()}`);
+    const c = await page.request.delete(`/api/admin/r/categories/${catId}`);
+    expect(c.ok(), `delete category ${c.status()} ${await c.text()}`);
+  });
+
+  await step("No uncaught console errors in admin", async () => {
+    expect(errors.length === 0, errors.slice(0, 3).join(" | "));
+  });
+  await ctx.close();
+}
+
+async function permissions() {
+  console.log("\nRoles & API protection");
+  await step("Anonymous calls to admin APIs are refused", async () => {
+    const c = await newContext();
+    const r = await c.request.get("/api/admin/r/categories");
+    expect(r.status() === 401, `got ${r.status()}`);
+    await c.close();
+  });
+  await step("Cross-site POST is blocked (CSRF origin check)", async () => {
+    const c = await browser.newContext({ baseURL: BASE, extraHTTPHeaders: { origin: "https://evil.example" } });
+    const r = await c.request.post("/api/cart", { data: { productId: "x", quantity: 1 } });
+    expect(r.status() === 403, `got ${r.status()}`);
+    await c.close();
+  });
+  await step("Editor cannot open orders", async () => {
+    const c = await newContext();
+    await adminLogin(c, "editor@sheshines.in", "Editor@2026");
+    const r = await c.request.get("/api/admin/orders/export");
+    expect(r.status() === 403, `orders export → ${r.status()}`);
+    const ok = await c.request.get("/api/admin/r/categories");
+    expect(ok.ok(), `editor catalog → ${ok.status()}`);
+    await c.close();
+  });
+  await step("Support cannot edit the catalogue", async () => {
+    const c = await newContext();
+    await adminLogin(c, "support@sheshines.in", "Support@2026");
+    const r = await c.request.post("/api/admin/r/categories", { data: { name: "Nope" } });
+    expect(r.status() === 403, `support create category → ${r.status()}`);
+    const o = await c.request.get("/api/admin/orders/export");
+    expect(o.ok(), `support orders → ${o.status()}`);
+    await c.close();
+  });
+  await step("Non-image upload is rejected", async () => {
+    const c = await newContext({ storageState: ownerState });
+    const r = await c.request.post("/api/admin/upload", { multipart: { file: { name: "x.jpg", mimeType: "image/jpeg", buffer: Buffer.from("<script>alert(1)</script>") }, folder: "products" } });
+    expect(r.status() === 400 || r.status() === 415, `got ${r.status()}`);
+    await c.close();
+  });
+}
+
+async function layouts() {
+  console.log("\nResponsive layouts");
+  const sizes = [["phone", 390, 844], ["tablet", 768, 1024], ["laptop", 1280, 800], ["desktop", 1440, 900]];
+  for (const [n, w, h] of sizes) {
+    await step(`No horizontal overflow at ${n} ${w}px (home, category, product, cart)`, async () => {
+      const ctx = await newContext({ viewport: { width: w, height: h } });
+      const page = await ctx.newPage();
+      for (const url of ["/", "/c/watches", "/products", "/cart"]) {
+        await page.goto(url);
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(over <= 1, `${url} overflows by ${over}px`);
+      }
+      await page.goto("/");
+      await shot(page, `layout-${n}`);
+      await ctx.close();
+    });
+  }
+  await step("Admin usable on a phone (menu drawer)", async () => {
+    const ctx = await newContext({ viewport: { width: 390, height: 844 }, storageState: ownerState });
+    const page = await ctx.newPage();
+    await page.goto("/admin/products");
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(over <= 1, `admin overflows by ${over}px`);
+    await page.getByRole("button", { name: /menu/i }).first().click();
+    await page.getByRole("link", { name: "Orders" }).first().waitFor();
+    await shot(page, "a-mobile-menu");
+    await ctx.close();
+  });
+}
+
+(async () => {
+  browser = await chromium.launch();
+  try {
+    await customerJourney();
+    await adminJourney();
+    await permissions();
+    await layouts();
+  } finally {
+    await browser.close();
+  }
+  const failed = results.filter((r) => !r.ok);
+  console.log(`\n${results.length - failed.length}/${results.length} passed`);
+  if (SHOTS) writeFileSync(path.join(SHOTS, "results.json"), JSON.stringify(results, null, 2));
+  process.exit(failed.length ? 1 : 0);
+})();
