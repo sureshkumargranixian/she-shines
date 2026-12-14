@@ -2,6 +2,7 @@
 import { PrismaClient, type OrderStatus, type PaymentMethod } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { orderGst } from "../src/lib/pricing";
+import { SETTING_DEFAULTS } from "../src/lib/settings";
 
 const db = new PrismaClient();
 const img = (k: string) => `/images/demo/${k}.webp`;
@@ -479,6 +480,8 @@ async function main() {
         subtotal, mrpTotal, shippingFee, codFee, total,
         taxablePaise: gst.taxablePaise, gstPaise: gst.gstPaise, chargesGstPaise: gst.chargesGstPaise, interState: a.state !== "Tamil Nadu",
         shipName: a.fullName, shipPhone: a.phone, shipHouse: a.house, shipStreet: a.street, shipArea: a.area, shipCity: a.city, shipDistrict: a.district, shipState: a.state, shipPincode: a.pincode,
+        billName: a.fullName, billPhone: a.phone, billAddress: [a.house, a.street, a.area].join(", "), billCity: a.city, billState: a.state, billPincode: a.pincode,
+        seller: SETTING_DEFAULTS.company,
         courier: ["SHIPPED", "DELIVERED", "OUT_FOR_DELIVERY"].includes(status) ? "Delhivery" : null,
         trackingNumber: ["SHIPPED", "DELIVERED", "OUT_FOR_DELIVERY"].includes(status) ? `DLV${100000 + i}` : null,
         estimatedDelivery: new Date(placedAt.getTime() + 4 * 86400000),

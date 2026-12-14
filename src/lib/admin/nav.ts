@@ -67,6 +67,7 @@ export const ADMIN_NAV: NavGroup[] = [
   {
     label: "Settings",
     items: [
+      { label: "Company & Billing", href: "/admin/company", icon: "Building2", permission: "settings" },
       { label: "General Settings", href: "/admin/settings/general", icon: "Settings", permission: "settings" },
       { label: "Shipping Settings", href: "/admin/settings/shipping", icon: "Truck", permission: "settings" },
       { label: "Location Settings", href: "/admin/settings/location", icon: "MapPin", permission: "settings" },

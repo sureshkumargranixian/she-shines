@@ -4,12 +4,14 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { notifyAdmin } from "@/lib/messaging";
 import { normalizePhone } from "@/lib/utils";
+import { rule } from "@/lib/validators";
+import { checkEmail, checkMobile, checkName, checkText } from "@/lib/india";
 
 const Schema = z.object({
-  name: z.string().trim().min(2, "Please enter your name").max(80),
-  phone: z.string().trim().max(16).optional().or(z.literal("")),
-  email: z.email("Enter a valid email").max(120).optional().or(z.literal("")),
-  message: z.string().trim().min(5, "Please write a short message").max(2000),
+  name: rule((v) => checkName(v, "your name")),
+  phone: rule((v) => (v ? checkMobile(v) : "")).optional(),
+  email: rule((v) => checkEmail(v, false)).optional(),
+  message: rule((v) => checkText(v, "message", 10, 2000)),
   website: z.string().max(0).optional(), // honeypot: must stay empty
 });
 

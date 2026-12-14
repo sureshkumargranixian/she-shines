@@ -28,7 +28,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { name: "supportEmail", label: "Support email", type: "text", max: 120, width: "half" },
       { name: "whatsapp", label: "WhatsApp number", type: "text", max: 15, width: "half", help: "Country code + number, digits only (e.g. 919876543210)" },
       { name: "supportHours", label: "Support hours", type: "text", max: 80, width: "half" },
-      { name: "address", label: "Business address (shown on invoices & Contact page)", type: "textarea", max: 300 },
       { name: "whatsappButton", label: "Show floating WhatsApp chat button", type: "boolean", width: "half" },
     ],
   },
@@ -74,12 +73,9 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     key: "tax",
     title: "Tax & GST",
-    description: "GSTIN, the state you ship from and default GST rates. Customer prices always include GST; invoices show the taxable value and CGST + SGST or IGST.",
+    description: "Default GST rates. Your GSTIN, address and state are set in Company & Billing. Customer prices always include GST; invoices show the taxable value and CGST + SGST or IGST.",
     permission: "settings",
     fields: [
-      { name: "gstin", label: "GSTIN", type: "text", max: 15, width: "half", help: "15 characters, printed on tax invoices" },
-      { name: "legalName", label: "Legal business name", type: "text", max: 120, width: "half", help: "As registered for GST (optional)" },
-      { name: "storeState", label: "State you ship from", type: "text", max: 60, required: true, width: "half", help: "Same-state orders get CGST + SGST; other states get IGST" },
       { name: "defaultGstRate", label: "Default GST rate", type: "percent", max: 40, width: "half", help: "Used when neither the product nor its category has a rate" },
       { name: "chargesFollowItems", label: "Shipping & COD charges use the main item's GST rate", type: "boolean", width: "half", help: "Usual treatment for delivery charged with goods (composite supply)" },
       { name: "chargesGstRate", label: "GST on shipping & COD charges (if the option above is off)", type: "percent", max: 40, width: "half" },

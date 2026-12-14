@@ -8,8 +8,6 @@ export const SETTING_DEFAULTS = {
     supportPhone: "+91 98765 43210",
     supportEmail: "care@sheshines.in",
     whatsapp: "919876543210",
-    address: "SHE SHINES, Anna Nagar, Chennai, Tamil Nadu 600040",
-    gstin: "",
     supportHours: "Mon–Sat, 10 am – 7 pm",
     whatsappButton: true,
   },
@@ -80,11 +78,22 @@ export const SETTING_DEFAULTS = {
     showPopular: true,
     showRecent: true,
   },
-  tax: {
-    gstin: "",
+  /** The seller printed on every invoice (Admin → Company & Billing). Its state decides CGST+SGST vs IGST. */
+  company: {
+    name: "SHE SHINES",
     legalName: "",
-    /** State the store ships from — decides CGST+SGST (same state) or IGST (other states). */
-    storeState: "Tamil Nadu",
+    addressLine1: "No. 12, 2nd Avenue",
+    addressLine2: "Anna Nagar",
+    city: "Chennai",
+    district: "Chennai",
+    state: "Tamil Nadu",
+    pincode: "600040",
+    phone: "+91 98765 43210",
+    email: "care@sheshines.in",
+    gstin: "",
+    website: "https://sheshines.in",
+  },
+  tax: {
     /** Used when neither the product nor its category has a rate. */
     defaultGstRate: 18,
     /** Shipping/COD charges follow the main item's GST rate (composite supply). Turn off to use chargesGstRate. */
@@ -119,3 +128,11 @@ export const getSettings = cache(async (): Promise<Settings> => {
   }
   return out;
 });
+
+/** "No. 12, 2nd Avenue, Anna Nagar, Chennai, Tamil Nadu – 600040" */
+export function companyAddress(c: Settings["company"]) {
+  const place = [c.addressLine1, c.addressLine2, c.city !== c.district && c.district ? `${c.city}, ${c.district}` : c.city].filter(Boolean).join(", ");
+  return `${place}, ${c.state} – ${c.pincode}`;
+}
+/** True when every field an invoice needs is filled in. */
+export const companyComplete = (c: Settings["company"]) => !!(c.name && c.addressLine1 && c.city && c.state && c.pincode && c.phone && c.email);

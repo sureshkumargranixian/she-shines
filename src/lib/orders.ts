@@ -1,3 +1,4 @@
+import type { BillingInput } from "@/lib/validators";
 import { randomInt } from "node:crypto";
 import type { Customer, OrderStatus, PaymentMethod, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -42,9 +43,34 @@ export const STATUS_FLOW: Record<OrderStatus, OrderStatus[]> = {
 };
 
 /** Creates an order from the customer's cart. Prices, stock and coupon are re-validated on the server. */
+/** Bill-to snapshot: the given billing details, or the delivery address when "same as delivery". */
+function billingFields(input: { address: CheckoutAddress; billing?: BillingInput }) {
+  const a = input.address;
+  const b: BillingInput = input.billing ?? {
+    name: a.fullName,
+    phone: a.phone,
+    address: [a.house, a.street, a.area].filter(Boolean).join(", "),
+    city: a.city,
+    state: a.state,
+    pincode: a.pincode,
+    gstin: "",
+    businessName: "",
+  };
+  return {
+    billName: b.name,
+    billPhone: b.phone,
+    billAddress: b.address,
+    billCity: b.city,
+    billState: b.state,
+    billPincode: b.pincode,
+    billGstin: b.gstin || null,
+    billBusinessName: b.businessName || null,
+  };
+}
+
 export async function createOrderFromCart(
   customer: Customer,
-  input: { address: CheckoutAddress; method: "standard" | "express"; paymentMethod: PaymentMethod; note?: string; email?: string; name?: string },
+  input: { address: CheckoutAddress; billing?: BillingInput; method: "standard" | "express"; paymentMethod: PaymentMethod; note?: string; email?: string; name?: string },
 ) {
   const settings = await getSettings();
   const cart = await getCart(false);
@@ -139,6 +165,8 @@ export async function createOrderFromCart(
         shipDistrict: input.address.district,
         shipState: input.address.state,
         shipPincode: input.address.pincode,
+        ...billingFields(input),
+        seller: settings.company,
         shippingMethod: input.method,
         estimatedDelivery,
         customerNote: input.note || null,

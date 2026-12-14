@@ -6,6 +6,7 @@ import { buildData } from "@/lib/admin/resource-server";
 import { db } from "@/lib/db";
 import { HttpError } from "@/lib/auth/customer";
 import type { Resource } from "@/lib/admin/resources";
+import { checkContactNumber, checkEmail } from "@/lib/india";
 
 export const PUT = handler(async (req: Request, { params }: { params: Promise<{ group: string }> }) => {
   const group = getSettingsGroup((await params).group);
@@ -14,7 +15,11 @@ export const PUT = handler(async (req: Request, { params }: { params: Promise<{ 
   const fake = { key: "settings-" + group.key, fields: group.fields, model: "setting" } as Resource;
   const { data } = await buildData(fake, await readJson(req), "update");
   // Specific checks
-  if (group.key === "general" && data.whatsapp && !/^\d{10,15}$/.test(String(data.whatsapp))) throw new HttpError(400, "WhatsApp number: digits only, with country code");
+  if (group.key === "general") {
+    if (data.whatsapp && !/^91[6-9]\d{9}$/.test(String(data.whatsapp))) throw new HttpError(400, "WhatsApp number: 91 followed by the 10-digit mobile, digits only (e.g. 919876543210)");
+    if (data.supportPhone) { const m = checkContactNumber(String(data.supportPhone)); if (m) throw new HttpError(400, `Support phone: ${m}`); }
+    if (data.supportEmail) { const m = checkEmail(String(data.supportEmail)); if (m) throw new HttpError(400, `Support email: ${m}`); }
+  }
   if (group.key === "analytics") {
     if (data.ga4Id && !/^G-[A-Z0-9]{4,15}$/.test(String(data.ga4Id))) throw new HttpError(400, "GA4 ID should look like G-XXXXXXXXXX");
     if (data.metaPixelId && !/^\d{6,20}$/.test(String(data.metaPixelId))) throw new HttpError(400, "Meta Pixel ID should be digits only");

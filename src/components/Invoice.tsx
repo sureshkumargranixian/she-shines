@@ -1,5 +1,6 @@
 import type { Order, OrderItem } from "@prisma/client";
-import { getSettings } from "@/lib/settings";
+import { companyAddress, getSettings } from "@/lib/settings";
+import { stateCode } from "@/lib/india";
 import { formatDate, formatINR } from "@/lib/utils";
 import { paise } from "@/lib/tax";
 import { PrintButton } from "./PrintButton";
@@ -7,7 +8,20 @@ import { PrintButton } from "./PrintButton";
 /** Printable tax invoice — use the browser's "Save as PDF" to download. */
 export async function Invoice({ order }: { order: Order & { items: OrderItem[] } }) {
   const s = await getSettings();
-  const gstin = s.tax.gstin || s.general.gstin;
+  // Seller as it was when the order was placed (older orders fall back to today's company profile).
+  const seller = { ...s.company, ...((order.seller as Partial<typeof s.company> | null) || {}) };
+  const gstin = seller.gstin;
+  const withCode = (st: string) => (stateCode(st) ? `${st} (${stateCode(st)})` : st);
+  const bill = {
+    name: order.billName || order.shipName,
+    business: order.billBusinessName,
+    address: order.billAddress || `${order.shipHouse}, ${order.shipStreet}, ${order.shipArea}`,
+    city: order.billCity || order.shipCity,
+    state: order.billState || order.shipState,
+    pincode: order.billPincode || order.shipPincode,
+    phone: order.billPhone || order.shipPhone,
+    gstin: order.billGstin,
+  };
   const inter = order.interState;
   const chargesTotal = order.shippingFee + order.codFee;
   const chargesTaxable = chargesTotal * 100 - order.chargesGstPaise;
@@ -29,29 +43,39 @@ export async function Invoice({ order }: { order: Order & { items: OrderItem[] }
         <PrintButton />
       </div>
       <div className="flex flex-wrap items-start justify-between gap-6 border-b border-line pb-6">
-        <div>
-          <p className="font-display text-2xl tracking-[0.2em]">SHE ✦ SHINES</p>
-          <p className="mt-2 max-w-xs text-ink-soft">{s.general.address}</p>
-          <p className="text-ink-soft">{s.general.supportPhone} · {s.general.supportEmail}</p>
-          {s.tax.legalName && <p className="text-ink-soft">{s.tax.legalName}</p>}
-          {gstin && <p className="text-ink-soft">GSTIN: {gstin}</p>}
+        <div className="min-w-0 max-w-sm" data-testid="invoice-seller">
+          <p className="font-display text-2xl">{seller.name}</p>
+          {seller.legalName && seller.legalName !== seller.name && <p className="text-ink-soft">{seller.legalName}</p>}
+          <p className="mt-2 text-ink-soft">{companyAddress(seller)}</p>
+          <p className="text-ink-soft">Phone: {seller.phone}</p>
+          <p className="break-all text-ink-soft">Email: {seller.email}</p>
+          {seller.website && <p className="break-all text-ink-soft">Web: {seller.website.replace(/^https?:\/\//, "")}</p>}
+          {gstin && <p className="mt-1 font-medium">GSTIN: {gstin}</p>}
         </div>
-        <div className="text-right">
+        <div className="sm:text-right">
           <h1 className="font-display text-3xl">{gstin ? "Tax invoice" : "Invoice"}</h1>
           <p className="mt-2">Invoice no. <b>INV-{order.orderNumber}</b></p>
           <p>Order {order.orderNumber}</p>
           <p>Date {formatDate(order.placedAt)}</p>
         </div>
       </div>
-      <div className="grid gap-6 border-b border-line py-6 sm:grid-cols-2">
-        <div>
-          <p className="mb-1 font-medium">Bill & ship to</p>
-          <p className="text-ink-soft">{order.shipName}<br />{order.shipHouse}, {order.shipStreet}, {order.shipArea}<br />{order.shipCity}, {order.shipDistrict}, {order.shipState} – {order.shipPincode}<br />+91 {order.shipPhone}</p>
+      <div className="grid gap-6 border-b border-line py-6 sm:grid-cols-3">
+        <div className="min-w-0" data-testid="invoice-bill-to">
+          <p className="mb-1 font-medium">Bill to</p>
+          <p className="text-ink-soft">
+            {bill.business && <><b className="font-medium text-ink">{bill.business}</b><br /></>}
+            {bill.name}<br />{bill.address}<br />{bill.city}, {bill.state} – {bill.pincode}<br />+91 {bill.phone}
+          </p>
+          {bill.gstin && <p className="mt-1 font-medium">GSTIN: {bill.gstin}</p>}
         </div>
-        <div className="sm:text-right">
+        <div className="min-w-0">
+          <p className="mb-1 font-medium">Ship to</p>
+          <p className="text-ink-soft">{order.shipName}<br />{order.shipHouse}, {order.shipStreet}, {order.shipArea}<br />{order.shipCity}{order.shipDistrict && order.shipDistrict !== order.shipCity ? `, ${order.shipDistrict}` : ""}, {order.shipState} – {order.shipPincode}<br />+91 {order.shipPhone}</p>
+        </div>
+        <div className="min-w-0 sm:text-right">
           <p className="mb-1 font-medium">Payment</p>
           <p className="text-ink-soft">{order.paymentMethod === "COD" ? "Cash on Delivery" : order.paymentMethod}<br />Status: {order.paymentStatus.replace("_", " ").toLowerCase()}</p>
-          <p className="mt-2 text-ink-soft">Place of supply: {order.shipState}</p>
+          <p className="mt-2 text-ink-soft">Place of supply: {withCode(order.shipState)}</p>
         </div>
       </div>
       <div className="mt-6 overflow-x-auto">
@@ -105,7 +129,7 @@ export async function Invoice({ order }: { order: Order & { items: OrderItem[] }
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-xs text-muted">{inter ? "Inter-state supply: IGST." : `Intra-state supply (${s.tax.storeState}): CGST + SGST.`} Discounts reduce the taxable value.</p>
+          <p className="mt-2 text-xs text-muted">{inter ? "Inter-state supply: IGST." : `Intra-state supply (${seller.state}): CGST + SGST.`} Discounts reduce the taxable value.</p>
         </div>
         <dl className="w-64 space-y-1">
           <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatINR(order.subtotal)}</dd></div>
@@ -117,7 +141,7 @@ export async function Invoice({ order }: { order: Order & { items: OrderItem[] }
           <div className="flex justify-between text-xs text-ink-soft"><dt>GST included</dt><dd>₹{paise(order.gstPaise)}</dd></div>
         </dl>
       </div>
-      <p className="mt-10 text-center text-xs text-muted">All prices include GST. Thank you for shopping with SHE SHINES.</p>
+      <p className="mt-10 text-center text-xs text-muted">All prices include GST. Thank you for shopping with {seller.name}.</p>
     </div>
   );
 }

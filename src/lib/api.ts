@@ -19,7 +19,9 @@ export function handler<A extends unknown[]>(fn: (...args: A) => Promise<Respons
       if (e instanceof HttpError) return fail(e.status, e.message);
       if (e instanceof ZodError) {
         const first = e.issues[0];
-        return fail(400, first ? `${first.path.join(".") || "Input"}: ${first.message}` : "Invalid input", { issues: e.issues });
+        // Our own rules already name the field ("Enter the PIN code"); zod's built-ins need the path.
+        const msg = !first ? "Invalid input" : first.code === "custom" ? first.message : `${first.path.join(".") || "Input"}: ${first.message}`;
+        return fail(400, msg, { issues: e.issues, fields: Object.fromEntries(e.issues.map((i) => [i.path.join("."), i.message])) });
       }
       const code = (e as { code?: string })?.code;
       if (code === "P2002") return fail(409, "That value is already in use (must be unique).");

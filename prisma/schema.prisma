@@ -537,6 +537,18 @@ model Order {
   shipState      String
   shipPincode    String
   shippingMethod String        @default("standard")
+  /// Bill-to details (snapshot). Empty on older orders: the invoice then bills the delivery address.
+  billName         String?
+  billPhone        String?
+  billAddress      String?
+  billCity         String?
+  billState        String?
+  billPincode      String?
+  /// Customer's GSTIN for a business (B2B) invoice; optional.
+  billGstin        String?
+  billBusinessName String?
+  /// Seller (company) details as they were when the order was placed, so invoices never change later.
+  seller           Json?
   estimatedDelivery DateTime?
   courier        String?
   trackingNumber String?

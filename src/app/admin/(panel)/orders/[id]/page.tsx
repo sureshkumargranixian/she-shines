@@ -110,6 +110,18 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             {o.estimatedDelivery && <p className="mt-3 text-xs text-muted">Estimated delivery {formatDate(o.estimatedDelivery)}</p>}
             {o.customerNote && <p className="mt-3 rounded-xl bg-blush/60 p-3 text-sm">Note from customer: {o.customerNote}</p>}
           </Panel>
+          <Panel title="Billing details">
+            {o.billName ? (
+              <address className="text-sm not-italic leading-relaxed text-ink-soft">
+                {o.billBusinessName && <><span className="font-medium text-ink">{o.billBusinessName}</span><br /></>}
+                <span className={o.billBusinessName ? "" : "font-medium text-ink"}>{o.billName}</span><br />
+                {o.billAddress}<br />{o.billCity}, {o.billState} – {o.billPincode}<br />Phone {o.billPhone}
+              </address>
+            ) : (
+              <p className="text-sm text-ink-soft">Same as delivery address</p>
+            )}
+            {o.billGstin ? <p className="mt-3 inline-flex rounded-full bg-champagne-light px-3 py-1 text-xs font-medium text-champagne-deep">Business invoice · GSTIN {o.billGstin}</p> : <p className="mt-3 text-xs text-muted">No customer GSTIN (consumer invoice)</p>}
+          </Panel>
           <Panel title="Payment">
             <p className="text-sm">{o.paymentMethod === "COD" ? "Cash on Delivery" : humanize(o.paymentMethod)} · <StatusBadge status={o.paymentStatus} /></p>
             <ul className="mt-3 space-y-2 text-xs text-ink-soft">

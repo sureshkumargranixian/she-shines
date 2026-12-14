@@ -11,6 +11,13 @@ const { chromium } = require("playwright");
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 const SHOTS = process.env.SHOTS || "";
+// A synthetic Tamil Nadu GSTIN with a correct check digit (test data only).
+const TN_GSTIN = (() => {
+  const C = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", b = "33AAAAA0000A1Z";
+  let sum = 0;
+  for (let i = 0; i < 14; i++) { const v = C.indexOf(b[i]) * (i % 2 ? 2 : 1); sum += Math.floor(v / 36) + (v % 36); }
+  return b + C[(36 - (sum % 36)) % 36];
+})();
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 const results = [];
@@ -182,6 +189,21 @@ async function customerJourney() {
     const state = page.locator("#ad-state");
     if ((await state.evaluate((e) => e.tagName)) === "SELECT") await state.selectOption("Tamil Nadu");
     else await state.fill("Tamil Nadu");
+    // Validation: a bad PIN shows an inline message as soon as the field is left, and blocks the order.
+    await pin.fill("060004");
+    await page.locator("#ad-phone").focus();
+    await page.getByText("PIN codes don't start with 0").first().waitFor();
+    await page.getByTestId("place-order").click();
+    await page.getByText("Please check the highlighted details.").first().waitFor();
+    await pin.fill("600040");
+    // Business invoice: GSTIN from another state is refused, a Tamil Nadu GSTIN is accepted.
+    await page.getByRole("button", { name: /Add GST number/ }).click();
+    await page.locator("#bl-gstin").fill("27AAPFU0939F1ZV");
+    await page.locator("#bl-business").focus();
+    await page.getByText(/registered in Maharashtra, not Tamil Nadu/).first().waitFor();
+    await page.locator("#bl-gstin").fill(TN_GSTIN);
+    await page.locator("#bl-business").fill("Glow Traders");
+    expect(!(await page.getByText(/registered in Maharashtra/).count()), "valid GSTIN still flagged");
     // No extra "continue" steps: delivery and payment are on the same page, with a sensible default picked.
     await page.getByText("Cash on Delivery", { exact: true }).first().waitFor();
     expect(await page.locator('input[name="ship"]').first().isChecked(), "standard delivery should be preselected");
@@ -208,6 +230,7 @@ async function customerJourney() {
     expect(inv.ok(), `invoice ${inv.status()}`);
     const html = await inv.text();
     expect(/Taxable value/.test(html) && /SGST|IGST/.test(html), "invoice should show the GST breakdown");
+    expect(html.includes(TN_GSTIN) && html.includes("Glow Traders") && html.includes("Bill to") && html.includes("Ship to"), "invoice should bill the business with its GSTIN");
   });
 
   await step("Customer can cancel a pending order", async () => {
@@ -320,6 +343,29 @@ async function adminJourney() {
     await page.getByText("₹353").first().waitFor();
     await shot(page, "a-price-gst");
     await page.reload();
+  });
+
+  await step("Company & Billing: live validation, server refuses bad data, valid save works", async () => {
+    await page.goto("/admin/company");
+    await page.locator("#co-name").waitFor();
+    const pin = page.locator("#co-pincode");
+    const old = await pin.inputValue();
+    await pin.fill("12");
+    await page.locator("#co-city").focus();
+    await page.getByText("PIN code must be 6 digits").first().waitFor();
+    await page.locator("#co-gstin").fill("27AAPFU0939F1ZV");
+    await page.locator("#co-city").focus();
+    await page.getByText(/registered in Maharashtra, not Tamil Nadu/).first().waitFor();
+    await page.getByRole("button", { name: "Use Maharashtra" }).waitFor();
+    await page.getByRole("button", { name: "Save company details" }).click();
+    await page.getByText("Please fix the highlighted fields.").first().waitFor();
+    await shot(page, "a-company-errors");
+    const bad = await page.request.put("/api/admin/company", { data: { name: "X", addressLine1: "", city: "", district: "", state: "Nowhere", pincode: "1", phone: "1", email: "x", website: "", gstin: "123" } });
+    expect(bad.status() === 400, `bad company data should be refused, got ${bad.status()}`);
+    await pin.fill(old);
+    await page.locator("#co-gstin").fill("");
+    await page.getByRole("button", { name: "Save company details" }).click();
+    await page.getByText(/Company details saved/).first().waitFor({ timeout: 8000 });
   });
 
   await step("Tax & GST and Urgency settings pages load", async () => {

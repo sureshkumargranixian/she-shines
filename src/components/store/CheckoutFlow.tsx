@@ -4,11 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Banknote, Building2, ChevronDown, CreditCard, Loader2, Lock, MapPin, Plus, ShieldCheck, Smartphone, Truck, Wallet, Zap } from "lucide-react";
+import { Banknote, Building2, ChevronDown, CreditCard, Loader2, Lock, MapPin, Plus, Receipt, ShieldCheck, Smartphone, Truck, Wallet, Zap } from "lucide-react";
 import { api, useStore } from "./StoreProvider";
 import { CouponBox, OrderSummary, type CartData } from "./CartView";
 import { cn, formatINR } from "@/lib/utils";
 import { track } from "@/lib/track";
+import { Field, firstInvalid, focusField } from "@/components/form/Field";
+import { ADDRESS_CHECKS, STATE_NAMES, checkCompanyName, checkEmail, checkGstin, checkMobile, checkName, checkPincode, checkState, checkText, cleanGstin, cleanMobile, formatGstinHint, onlyDigits } from "@/lib/india";
 
 type Address = { id: string; label: string | null; fullName: string; phone: string; house: string; street: string; area: string; city: string; district: string; state: string; pincode: string; landmark: string | null; isDefault: boolean };
 type PayKey = "UPI" | "CARD" | "NETBANKING" | "COD";
@@ -19,7 +21,6 @@ declare global {
   }
 }
 
-const STATES = ["Tamil Nadu", "Andhra Pradesh", "Karnataka", "Kerala", "Puducherry", "Telangana", "Maharashtra", "Delhi", "Gujarat", "West Bengal", "Uttar Pradesh", "Rajasthan", "Madhya Pradesh", "Odisha", "Bihar", "Punjab", "Haryana", "Assam", "Goa", "Jharkhand", "Chhattisgarh", "Uttarakhand", "Himachal Pradesh", "Jammu and Kashmir", "Tripura", "Meghalaya", "Manipur", "Nagaland", "Mizoram", "Arunachal Pradesh", "Sikkim", "Chandigarh", "Ladakh", "Lakshadweep", "Andaman and Nicobar Islands", "Dadra and Nagar Haveli and Daman and Diu"];
 
 function loadRazorpay() {
   return new Promise<boolean>((resolve) => {
@@ -47,6 +48,21 @@ function Section({ icon: Icon, title, action, children }: { icon: typeof MapPin;
   );
 }
 
+export type Billing = { name: string; phone: string; address: string; city: string; state: string; pincode: string; gstin: string; businessName: string };
+export type LastBilling = (Billing & { sameAsDelivery: boolean }) | null;
+type AddrForm = ReturnType<typeof emptyAddress>;
+
+const addressRules = ADDRESS_CHECKS;
+const billingRules: Record<Exclude<keyof Billing, "gstin" | "businessName">, (v: string) => string> = {
+  name: (v) => checkName(v, "billing name"),
+  phone: checkMobile,
+  address: (v) => checkText(v, "billing address", 5, 250),
+  city: (v) => checkText(v, "city", 2, 60),
+  state: checkState,
+  pincode: checkPincode,
+};
+const businessRule = (v: string) => (v.trim() ? checkCompanyName(v).replace("company", "business") : "");
+
 const emptyAddress = (name: string, phone: string) => ({ label: "Home", fullName: name, phone, house: "", street: "", area: "", city: "", district: "", state: "Tamil Nadu", pincode: "", landmark: "" });
 
 export function CheckoutFlow({
@@ -56,6 +72,7 @@ export function CheckoutFlow({
   onlineConfigured,
   shipping,
   lastPayment,
+  lastBilling,
 }: {
   customer: { name: string; email: string; phone: string };
   addresses: Address[];
@@ -63,6 +80,7 @@ export function CheckoutFlow({
   onlineConfigured: boolean;
   shipping: { expressEnabled: boolean; expressFee: number; expressDaysSaved: number };
   lastPayment: PayKey | null;
+  lastBilling: LastBilling;
 }) {
   const router = useRouter();
   const { setCartCount } = useStore();
@@ -79,6 +97,15 @@ export function CheckoutFlow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [showErrors, setShowErrors] = useState(false);
+  // Billing defaults to the delivery address, so most shoppers never touch it.
+  const [sameBilling, setSameBilling] = useState(lastBilling?.sameAsDelivery ?? true);
+  const [gstOpen, setGstOpen] = useState(!!lastBilling?.gstin);
+  const [billing, setBilling] = useState<Billing>({
+    name: lastBilling?.name || customer.name, phone: lastBilling?.phone || customer.phone, address: lastBilling?.address || "", city: lastBilling?.city || "",
+    state: lastBilling?.state || "Tamil Nadu", pincode: lastBilling?.pincode || "", gstin: lastBilling?.gstin || "", businessName: lastBilling?.businessName || "",
+  });
+  const setB = (k: keyof Billing) => (v: string) => setBilling((b) => ({ ...b, [k]: v }));
   const [pendingPayment, setPendingPayment] = useState<{ orderNumber: string; options: Record<string, unknown> } | null>(null);
 
   const selected = adding ? null : addresses.find((a) => a.id === addressId) || null;
@@ -149,16 +176,25 @@ export function CheckoutFlow({
     setError("");
     if (!effectivePay) return setError("Choose a payment method");
     if (pinInfo?.serviceable === false) return setError(pinInfo.message);
+    // Check every field first and jump to the first one that needs fixing.
+    const billState = sameBilling ? (selected?.state ?? form.state) : billing.state;
+    const bad = firstInvalid([
+      ...(selected ? [] : (Object.keys(addressRules) as (keyof AddrForm)[]).map((k) => [`ad-${k}`, addressRules[k](String(form[k] ?? ""))] as [string, string])),
+      ...(sameBilling ? [] : (Object.keys(billingRules) as (keyof typeof billingRules)[]).map((k) => [`bl-${k}`, billingRules[k](billing[k])] as [string, string])),
+      ...(gstOpen ? ([["bl-gstin", checkGstin(billing.gstin, { state: billState })], ["bl-business", businessRule(billing.businessName)]] as [string, string][]) : []),
+      ["co-email", checkEmail(email, false)],
+    ]);
+    if (bad) {
+      setShowErrors(true);
+      if (bad === "co-email") (document.getElementById("co-more") as HTMLDetailsElement | null)?.setAttribute("open", "");
+      setTimeout(() => focusField(bad), 0);
+      return setError("Please check the highlighted details.");
+    }
     setBusy(true);
     try {
       // New address is saved as part of placing the order — no separate "save" click.
       let addr = selected;
       if (!addr) {
-        const formEl = document.getElementById("address-form") as HTMLFormElement | null;
-        if (formEl && !formEl.reportValidity()) {
-          setBusy(false);
-          return;
-        }
         const r = await api<{ address: Address }>("/api/account/addresses", { method: "POST", json: form });
         addr = r.address;
         setAddresses((list) => [r.address, ...list]);
@@ -169,7 +205,16 @@ export function CheckoutFlow({
       if (email !== customer.email || name !== customer.name) await api("/api/account/profile", { method: "PATCH", json: { name, ...(email !== customer.email ? { email } : {}) } }).catch(() => {});
       const r = await api<{ orderNumber: string; razorpay?: Record<string, unknown> }>("/api/checkout", {
         method: "POST",
-        json: { addressId: addr.id, name, email, method, paymentMethod: effectivePay, note: note || undefined },
+        json: {
+          addressId: addr.id, name, email, method, paymentMethod: effectivePay, note: note || undefined,
+          billing: {
+            ...(sameBilling
+              ? { name: addr.fullName, phone: addr.phone, address: [addr.house, addr.street, addr.area].filter(Boolean).join(", "), city: addr.city, state: addr.state, pincode: addr.pincode }
+              : { name: billing.name, phone: billing.phone, address: billing.address, city: billing.city, state: billing.state, pincode: billing.pincode }),
+            gstin: gstOpen ? billing.gstin : "",
+            businessName: gstOpen ? billing.businessName : "",
+          },
+        },
       });
       if (!r.razorpay) {
         setCartCount(0);
@@ -271,7 +316,7 @@ export function CheckoutFlow({
           )}
 
           {adding && (
-            <form id="address-form" onSubmit={(e) => (e.preventDefault(), placeOrder())} className="grid grid-cols-2 gap-3 sm:gap-4">
+            <form id="address-form" noValidate onSubmit={(e) => (e.preventDefault(), placeOrder())} className="grid grid-cols-2 gap-3 sm:gap-4">
               {(
                 [
                   ["pincode", "PIN code", "postal-code", 1],
@@ -284,32 +329,29 @@ export function CheckoutFlow({
                   ["district", "District", "", 1],
                 ] as const
               ).map(([k, label, ac, span]) => (
-                <div key={k} className={span === 2 ? "col-span-2" : "col-span-2 sm:col-span-1"}>
-                  <label className="label" htmlFor={`ad-${k}`}>{label}</label>
-                  <input
-                    id={`ad-${k}`}
-                    required
-                    autoComplete={ac || undefined}
-                    inputMode={k === "phone" || k === "pincode" ? "numeric" : undefined}
-                    pattern={k === "pincode" ? "[1-9][0-9]{5}" : k === "phone" ? "[6-9][0-9]{9}" : undefined}
-                    minLength={k === "phone" ? 10 : k === "pincode" ? 6 : 1}
-                    maxLength={k === "phone" ? 10 : k === "pincode" ? 6 : 120}
-                    value={form[k]}
-                    onChange={(e) => setForm({ ...form, [k]: k === "phone" || k === "pincode" ? e.target.value.replace(/\D/g, "") : e.target.value })}
-                    className="input"
-                  />
-                  {k === "pincode" && pinInfo && <p className={cn("mt-1 text-xs", pinInfo.serviceable ? "text-success" : "text-danger")}>{pinInfo.serviceable ? `Delivers in about ${pinInfo.deliveryDays} days` : pinInfo.message}</p>}
-                </div>
+                <Field
+                  key={k}
+                  id={`ad-${k}`}
+                  label={label}
+                  required
+                  value={form[k]}
+                  onChange={(v) => setForm((f) => ({ ...f, [k]: v }))}
+                  check={addressRules[k]}
+                  clean={k === "phone" ? cleanMobile : k === "pincode" ? (v) => onlyDigits(v, 6) : undefined}
+                  showErrors={showErrors}
+                  autoComplete={ac || undefined}
+                  inputMode={k === "phone" || k === "pincode" ? "numeric" : undefined}
+                  type={k === "phone" ? "tel" : "text"}
+                  maxLength={k === "phone" ? 14 : k === "pincode" ? 6 : 120}
+                  prefix={k === "phone" ? "+91" : undefined}
+                  hint={k === "pincode" && pinInfo ? <span className={pinInfo.serviceable ? "text-success" : "text-danger"}>{pinInfo.serviceable ? `Delivers in about ${pinInfo.deliveryDays} days` : pinInfo.message}</span> : undefined}
+                  className={span === 2 ? "col-span-2" : "col-span-2 sm:col-span-1"}
+                />
               ))}
-              <div className="col-span-2 sm:col-span-1">
-                <label className="label" htmlFor="ad-state">State</label>
-                <select id="ad-state" required value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} className="input" autoComplete="address-level1">
-                  {STATES.map((st) => <option key={st}>{st}</option>)}
-                </select>
-              </div>
+              <Field id="ad-state" as="select" label="State" required options={STATE_NAMES} value={form.state} onChange={(v) => setForm((f) => ({ ...f, state: v }))} check={checkState} showErrors={showErrors} className="col-span-2 sm:col-span-1" />
               <div className="col-span-2 sm:col-span-1">
                 <label className="label" htmlFor="ad-landmark">Landmark (optional)</label>
-                <input id="ad-landmark" maxLength={120} value={form.landmark} onChange={(e) => setForm({ ...form, landmark: e.target.value })} className="input" />
+                <input id="ad-landmark" maxLength={120} value={form.landmark} onChange={(e) => setForm({ ...form, landmark: e.target.value.replace(/[<>{}]/g, "") })} className="input" />
               </div>
               <div className="col-span-2 flex flex-wrap items-center gap-2">
                 {["Home", "Work", "Other"].map((l) => (
@@ -332,6 +374,42 @@ export function CheckoutFlow({
               </div>
               <button type="submit" className="sr-only" tabIndex={-1}>Place order</button>
             </form>
+          )}
+        </Section>
+
+        <Section icon={Receipt} title="Billing details">
+          <label className="flex cursor-pointer items-center gap-3 text-sm">
+            <input type="checkbox" id="bl-same" className="size-4 accent-[#231c20]" checked={sameBilling} onChange={(e) => setSameBilling(e.target.checked)} />
+            <span>Billing address is the same as delivery</span>
+          </label>
+          {!sameBilling && (
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4">
+              <Field id="bl-name" label="Name on the bill" required autoComplete="billing name" maxLength={80} value={billing.name} onChange={setB("name")} check={billingRules.name} showErrors={showErrors} className="col-span-2 sm:col-span-1" />
+              <Field id="bl-phone" label="Contact number" required type="tel" inputMode="numeric" prefix="+91" autoComplete="billing tel-national" maxLength={14} value={billing.phone} onChange={setB("phone")} clean={cleanMobile} check={billingRules.phone} showErrors={showErrors} className="col-span-2 sm:col-span-1" />
+              <Field id="bl-address" as="textarea" label="Billing address" required autoComplete="billing street-address" maxLength={250} placeholder="Door no., street, area" value={billing.address} onChange={setB("address")} check={billingRules.address} showErrors={showErrors} className="col-span-2" />
+              <Field id="bl-city" label="City" required autoComplete="billing address-level2" maxLength={60} value={billing.city} onChange={setB("city")} check={billingRules.city} showErrors={showErrors} className="col-span-2 sm:col-span-1" />
+              <Field id="bl-pincode" label="PIN code" required inputMode="numeric" autoComplete="billing postal-code" maxLength={6} value={billing.pincode} onChange={setB("pincode")} clean={(v) => onlyDigits(v, 6)} check={billingRules.pincode} showErrors={showErrors} className="col-span-2 sm:col-span-1" />
+              <Field id="bl-state" as="select" label="State" required options={STATE_NAMES} value={billing.state} onChange={setB("state")} check={billingRules.state} showErrors={showErrors} className="col-span-2" />
+            </div>
+          )}
+          {gstOpen ? (
+            <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-mist/60 p-4 sm:gap-4">
+              <Field
+                id="bl-gstin" label="GST number" optional maxLength={15} autoComplete="off" placeholder="33ABCDE1234F1Z5"
+                value={billing.gstin} onChange={setB("gstin")} clean={cleanGstin}
+                check={(v) => checkGstin(v, { state: sameBilling ? (selected?.state ?? form.state) : billing.state })}
+                showErrors={showErrors} hint={formatGstinHint(billing.gstin) || "For a GST invoice in your business name"}
+                className="col-span-2 sm:col-span-1"
+              />
+              <Field id="bl-business" label="Business name" optional autoComplete="organization" maxLength={100} value={billing.businessName} onChange={setB("businessName")} check={businessRule} showErrors={showErrors} hint="As registered for GST" className="col-span-2 sm:col-span-1" />
+              <button type="button" className="col-span-2 justify-self-start text-sm text-ink-soft underline-offset-2 hover:underline" onClick={() => { setGstOpen(false); setBilling((b) => ({ ...b, gstin: "", businessName: "" })); }}>
+                Remove GST details
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setGstOpen(true)} className="mt-3 inline-flex items-center gap-1.5 rounded-full px-1 text-sm font-medium text-champagne-deep hover:underline">
+              <Plus className="size-4" /> Add GST number for a business invoice (optional)
+            </button>
           )}
         </Section>
 
@@ -364,19 +442,16 @@ export function CheckoutFlow({
             <PayOption k="NETBANKING" icon={Building2} title="Net banking" text="All major Indian banks" />
             <PayOption k="COD" icon={Banknote} title="Cash on Delivery" text={cart?.totals.codFee ? `Pay at your door · ${formatINR(cart.totals.codFee)} handling fee` : "Pay with cash or UPI at your door"} />
           </div>
-          <details className="group mt-4">
+          <details id="co-more" className="group mt-4">
             <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm text-ink-soft hover:text-ink [&::-webkit-details-marker]:hidden">
               <ChevronDown className="size-4 transition group-open:rotate-180" /> Add delivery instructions or an email for your receipt
             </summary>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="label" htmlFor="co-note">Delivery instructions</label>
-                <input id="co-note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Call before delivery" className="input" />
+                <input id="co-note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value.replace(/[<>{}]/g, ""))} placeholder="e.g. Call before delivery" className="input" />
               </div>
-              <div>
-                <label className="label" htmlFor="co-email">Email (optional)</label>
-                <input id="co-email" type="email" autoComplete="email" maxLength={120} value={email} onChange={(e) => setEmail(e.target.value)} className="input" />
-              </div>
+              <Field id="co-email" label="Email" optional type="email" inputMode="email" autoComplete="email" maxLength={120} value={email} onChange={(v) => setEmail(v.trim())} check={(v) => checkEmail(v, false)} showErrors={showErrors} />
             </div>
           </details>
         </Section>

@@ -3,7 +3,8 @@ import { ok, fail, handler, readJson } from "@/lib/api";
 import { requireCustomer } from "@/lib/auth/customer";
 import { db } from "@/lib/db";
 import { createOrderFromCart, restoreStock } from "@/lib/orders";
-import { AddressSchema } from "@/lib/validators";
+import { AddressSchema, BillingSchema } from "@/lib/validators";
+import { checkEmail, checkName } from "@/lib/india";
 import { env, razorpayConfigured } from "@/lib/env";
 import { getSettings } from "@/lib/settings";
 import { createRazorpayOrder } from "@/lib/payments/razorpay";
@@ -12,8 +13,9 @@ import { rateLimit } from "@/lib/rate-limit";
 const Schema = z.object({
   addressId: z.string().max(40).optional(),
   address: AddressSchema.optional(),
-  name: z.string().trim().min(2).max(80),
-  email: z.string().trim().email().max(120).optional().or(z.literal("")),
+  billing: BillingSchema.optional(),
+  name: z.string().trim().superRefine((v, ctx) => { const m = checkName(v); if (m) ctx.addIssue({ code: "custom", message: m }); }),
+  email: z.string().trim().max(120).optional().superRefine((v, ctx) => { const m = checkEmail(v || "", false); if (m) ctx.addIssue({ code: "custom", message: m }); }),
   method: z.enum(["standard", "express"]),
   paymentMethod: z.enum(["UPI", "CARD", "NETBANKING", "COD"]),
   note: z.string().trim().max(300).optional(),
@@ -40,7 +42,7 @@ export const POST = handler(async (req: Request) => {
     if (!enabled) return fail(400, "This payment method is currently unavailable");
   } else if (!settings.payments.cod) return fail(400, "Cash on Delivery is currently unavailable");
 
-  const order = await createOrderFromCart(customer, { address, method: b.method, paymentMethod: b.paymentMethod, note: b.note, name: b.name, email: b.email || undefined });
+  const order = await createOrderFromCart(customer, { address, billing: b.billing, method: b.method, paymentMethod: b.paymentMethod, note: b.note, name: b.name, email: b.email || undefined });
 
   if (!online) return ok({ orderNumber: order.orderNumber });
 

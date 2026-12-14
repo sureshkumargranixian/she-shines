@@ -12,6 +12,7 @@ export const GET = handler(async (req: Request) => {
   const rows = orders.map((o) => ({
     order: o.orderNumber, placedAt: o.placedAt.toISOString(), status: o.status, payment: o.paymentStatus, method: o.paymentMethod,
     customer: o.shipName, phone: o.shipPhone, city: o.shipCity, pincode: o.shipPincode, items: o.items.reduce((s, i) => s + i.quantity, 0),
+    billName: o.billName || o.shipName, billState: o.billState || o.shipState, billPincode: o.billPincode || o.shipPincode, customerGstin: o.billGstin || "", businessName: o.billBusinessName || "",
     subtotal: o.subtotal, discount: o.discount, coupon: o.couponCode || "", shipping: o.shippingFee, codFee: o.codFee, total: o.total,
     courier: o.courier || "", tracking: o.trackingNumber || "", demo: o.isDemo ? "yes" : "",
   }));

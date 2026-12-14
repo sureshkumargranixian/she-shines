@@ -4,19 +4,44 @@ import Image from "next/image";
 import { useState } from "react";
 import { CheckCircle2, Loader2, X } from "lucide-react";
 import { api } from "./StoreProvider";
+import { Field, firstInvalid, focusField } from "@/components/form/Field";
+import { checkCompanyName, checkMobile, checkName, checkText, cleanMobile } from "@/lib/india";
+
+type Enq = { name: string; mobile: string; whatsapp: string; businessName: string; category: string; quantity: string; requirements: string; location: string; additionalInfo: string };
+const enquiryChecks: Partial<Record<keyof Enq, (v: string) => string>> = {
+  name: (v) => checkName(v, "your name"),
+  mobile: checkMobile,
+  whatsapp: (v) => (v ? checkMobile(v).replace("mobile", "WhatsApp") : ""),
+  businessName: (v) => (v.trim() ? checkCompanyName(v).replace("company", "business") : ""),
+  category: (v) => (v ? "" : "Choose a category"),
+  quantity: (v) => {
+    const s = v.trim();
+    if (!s) return "Enter the quantity";
+    if (!/\d/.test(s)) return "Include a number, e.g. 150 pieces";
+    return Number(s.match(/\d+/)![0]) < 1 ? "Quantity must be at least 1" : checkText(s, "quantity", 1, 60);
+  },
+  requirements: (v) => checkText(v, "requirements", 10, 2000),
+  location: (v) => (v.trim() ? checkText(v, "location", 2, 120) : ""),
+  additionalInfo: (v) => (v.trim() ? checkText(v, "additional information", 2, 500) : ""),
+};
 
 export function BulkEnquiryForm({ categories, onDone }: { categories: string[]; onDone?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
+  const [f, setF] = useState<Enq>({ name: "", mobile: "", whatsapp: "", businessName: "", category: "", quantity: "", requirements: "", location: "", additionalInfo: "" });
+  const set = (k: keyof Enq) => (v: string) => setF((x) => ({ ...x, [k]: v }));
+  const props = (k: keyof Enq) => ({ id: `be-${k}`, value: f[k], onChange: set(k), check: enquiryChecks[k], showErrors });
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
-    const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    const bad = firstInvalid((Object.keys(enquiryChecks) as (keyof Enq)[]).map((k) => [`be-${k}`, enquiryChecks[k]!(f[k])]));
+    if (bad) return setShowErrors(true), focusField(bad);
     setBusy(true);
     try {
-      await api("/api/enquiries", { method: "POST", json: data });
+      await api("/api/enquiries", { method: "POST", json: f });
       setDone(true);
     } catch (err) {
       setError((err as Error).message);
@@ -39,47 +64,16 @@ export function BulkEnquiryForm({ categories, onDone }: { categories: string[]; 
     );
 
   return (
-    <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-      <div>
-        <label className="label" htmlFor="be-name">Your name *</label>
-        <input id="be-name" name="name" required maxLength={80} className="input" autoComplete="name" />
-      </div>
-      <div>
-        <label className="label" htmlFor="be-mobile">Mobile number *</label>
-        <input id="be-mobile" name="mobile" required inputMode="tel" maxLength={14} className="input" autoComplete="tel" />
-      </div>
-      <div>
-        <label className="label" htmlFor="be-wa">WhatsApp number</label>
-        <input id="be-wa" name="whatsapp" inputMode="tel" maxLength={14} className="input" />
-      </div>
-      <div>
-        <label className="label" htmlFor="be-biz">Business name</label>
-        <input id="be-biz" name="businessName" maxLength={120} className="input" autoComplete="organization" />
-      </div>
-      <div>
-        <label className="label" htmlFor="be-cat">Product category *</label>
-        <select id="be-cat" name="category" required className="input" defaultValue="">
-          <option value="" disabled>Choose a category</option>
-          {categories.map((c) => <option key={c}>{c}</option>)}
-          <option>Mixed / multiple categories</option>
-        </select>
-      </div>
-      <div>
-        <label className="label" htmlFor="be-qty">Quantity *</label>
-        <input id="be-qty" name="quantity" required maxLength={60} placeholder="e.g. 150 pieces" className="input" />
-      </div>
-      <div className="sm:col-span-2">
-        <label className="label" htmlFor="be-req">Product requirements *</label>
-        <textarea id="be-req" name="requirements" required rows={3} maxLength={2000} placeholder="Designs, colours, budget per piece, packaging…" className="input" />
-      </div>
-      <div>
-        <label className="label" htmlFor="be-loc">Location</label>
-        <input id="be-loc" name="location" maxLength={120} placeholder="City / district" className="input" />
-      </div>
-      <div>
-        <label className="label" htmlFor="be-more">Additional information</label>
-        <input id="be-more" name="additionalInfo" maxLength={500} placeholder="Delivery date, branding…" className="input" />
-      </div>
+    <form noValidate onSubmit={submit} className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+      <Field {...props("name")} label="Your name" required maxLength={80} autoComplete="name" />
+      <Field {...props("mobile")} label="Mobile number" required type="tel" inputMode="numeric" prefix="+91" maxLength={14} autoComplete="tel-national" clean={cleanMobile} />
+      <Field {...props("whatsapp")} label="WhatsApp number" optional type="tel" inputMode="numeric" prefix="+91" maxLength={14} clean={cleanMobile} hint="Leave empty if it's the same as your mobile" />
+      <Field {...props("businessName")} label="Business name" optional maxLength={100} autoComplete="organization" />
+      <Field {...props("category")} as="select" options={[...categories, "Mixed / multiple categories"]} label="Product category" required placeholder="Choose a category" />
+      <Field {...props("quantity")} label="Quantity" required maxLength={60} placeholder="e.g. 150 pieces" />
+      <Field {...props("requirements")} as="textarea" rows={3} label="Product requirements" required maxLength={2000} placeholder="Designs, colours, budget per piece, packaging…" className="sm:col-span-2" />
+      <Field {...props("location")} label="Location" optional maxLength={120} placeholder="City / district" />
+      <Field {...props("additionalInfo")} label="Additional information" optional maxLength={500} placeholder="Delivery date, branding…" />
       {error && <p className="text-sm text-danger sm:col-span-2">{error}</p>}
       <button className="btn-primary sm:col-span-2" disabled={busy}>
         {busy && <Loader2 className="size-4 animate-spin" />} Send enquiry

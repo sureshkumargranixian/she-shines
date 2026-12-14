@@ -97,7 +97,7 @@ Open **`/admin`**. Sections are grouped in the sidebar, and the "Find a section"
 - **Catalogue:** products (grouped form, up to 5 photos with drag-to-reorder and main-photo selection, variants, duplicate, bulk publish, CSV/Excel import and export), inventory, categories and subcategories (images, order, SEO, on/off), brands, variants, product attributes.
 - **Website:** Home Page Builder (drag-and-drop sections, show/hide, schedule, per-section content and products, Preview, Save draft, Publish), hero banners (desktop and mobile images, schedule), promo strip, header, navigation menus, footer, pages (rich text, draft/preview/publish), FAQs, social media, SEO.
 - **Marketing:** **Urgency & Badges**, coupons and offers (percentage, fixed or free shipping; category or product scope; minimum order; maximum discount; usage limits; dates), featured collections, price-based collections, popular searches, wishlist analytics.
-- **Settings:** general, **Tax & GST**, location, delivery zones and PIN codes, shipping and free-shipping threshold, payment methods, return rules, search, notifications, analytics IDs (GA4, Meta Pixel), SEO (Search Console verification), admin users and roles.
+- **Settings:** **Company & Billing**, general, **Tax & GST**, location, delivery zones and PIN codes, shipping and free-shipping threshold, payment methods, return rules, search, notifications, analytics IDs (GA4, Meta Pixel), SEO (Search Console verification), admin users and roles.
 
 ### Quick buying (fewer taps)
 
@@ -114,6 +114,13 @@ Open **`/admin`**. Sections are grouped in the sidebar, and the "Find a section"
 - **Orders:** each order stores the taxable value and GST per line. A coupon discount is shared across items in proportion to their value. Shipping and COD fees are taxed at the main item's rate by default; you can set a fixed rate in Tax & GST.
 - **Invoices:** with a GSTIN set, the invoice becomes a **Tax invoice** with HSN, taxable value, GST per line and a CGST/SGST or IGST summary. Same-state delivery uses CGST + SGST; other states use IGST.
 - **Reports:** Reports → GST summary (by rate and supply type). Product exports include the GST rate, HSN, price before GST and GST amount.
+
+### Company, billing and validation
+
+- **Company & Billing (Admin → Settings → Company & Billing):** company name, legal name, full address with PIN code, contact number, email, website and GSTIN. A live preview shows how it prints on invoices. The state you enter decides CGST + SGST (same state) or IGST. A GSTIN is checked for format, state code and check digit, and must belong to the company's state. Each order saves the company details as they were when it was placed, so changing them later never alters an issued invoice.
+- **Customer billing at checkout:** billing is "same as delivery" by default, so it adds no taps. Unticking it asks for name, contact number, billing address, city, state and PIN code. "Add GST number for a business invoice" takes an optional GSTIN and business name; the GSTIN must belong to the billing state. Repeat customers get last time's billing details pre-filled.
+- **Invoices** show Seller, Bill to (with the customer's GSTIN), Ship to and Place of supply with the state code. Admin order pages show the billing details, and the order CSV export includes the customer GSTIN.
+- **Validation everywhere you type:** checkout, address book, profile, contact, bulk enquiry, Company & Billing and the general settings' phone and email fields. Errors show as soon as a field is left, and placing or saving jumps to the first problem. The server checks the same rules (`src/lib/india.ts`), so they can't be skipped. The rules cover Indian mobiles (10 digits, starting 6–9; +91 and spaces removed), PIN codes, names, email, website, landlines with STD code and GSTIN.
 
 ### Urgency badges (always real data)
 
@@ -192,12 +199,12 @@ The end-to-end suite makes four admin login attempts. Admin login allows 10 atte
 **Results, last run (production build, freshly seeded database):**
 
 - Type check: clean. Production build: succeeds.
-- Unit tests: **27 / 27 passed.**
-  - Pricing: discount %, coupon rules (minimum, cap, scope, first order, free shipping), free-shipping threshold, COD fee, express delivery, GST split of inclusive prices, before-GST to customer price, order GST with coupon sharing that reconciles to the paisa.
+- Unit tests: **32 / 32 passed.**
+  - Pricing: discount %, coupon rules (minimum, cap, scope, first order, free shipping), free-shipping threshold, COD fee, express delivery, validation rules (GSTIN check digit against a published sample, state match, mobile, PIN, email, website, company and billing schemas), GST split of inclusive prices, before-GST to customer price, order GST with coupon sharing that reconciles to the paisa.
   - Security: Razorpay payment signature and webhook verification; dev OTP is impossible in production; image type sniffing; HTML sanitising (script, event handler and `javascript:` removal); safe links; phone normalising; CSV formula-injection guard; role permissions; product validation.
-- End-to-end: **39 / 39 passed.**
-  - Customer, on a phone: home → search (live suggestions and no-results help) → category filter and sort → product (SKU, PIN delivery check) → offer countdown, low-stock note and GST line on real seeded data → guest wishlist → add to bag → cart persists after reload → coupon → login with OTP (auto-verified, straight back to checkout) → guest wishlist merged into the account → one-page checkout (delivery and payment preselected) → online payment correctly refused without keys → Cash on Delivery → confirmation → My Orders and GST invoice → cancel order. No console errors.
-  - Admin, on desktop: login form → wrong password rejected → create category → add product with uploaded photo → publish → live on the store → GST breakdown in both price modes → Tax & GST and Urgency settings pages → edit price → store updated → update stock → order status, tracking and invoice → home builder → report CSV export → clean-up. No console errors.
+- End-to-end: **40 / 40 passed.**
+  - Customer, on a phone: home → search (live suggestions and no-results help) → category filter and sort → product (SKU, PIN delivery check) → offer countdown, low-stock note and GST line on real seeded data → guest wishlist → add to bag → cart persists after reload → coupon → login with OTP (auto-verified, straight back to checkout) → guest wishlist merged into the account → one-page checkout (bad PIN flagged and blocks the order; other-state GSTIN refused, Tamil Nadu GSTIN accepted; delivery and payment preselected) → online payment correctly refused without keys → Cash on Delivery → confirmation → My Orders and GST invoice billed to the business with its GSTIN → cancel order. No console errors.
+  - Admin, on desktop: login form → wrong password rejected → create category → add product with uploaded photo → publish → live on the store → GST breakdown in both price modes → Company & Billing validation (live errors, server refuses bad data, valid save) → Tax & GST and Urgency settings pages → edit price → store updated → update stock → order status, tracking and invoice → home builder → report CSV export → clean-up. No console errors.
   - Security: anonymous admin API refused (401); cross-site POST blocked (403); Editor refused on orders; Support refused on catalogue edits; a fake image upload rejected.
   - Layout: no sideways scrolling at 390, 768, 1280 and 1440 px; admin usable on a phone.
 
@@ -220,8 +227,8 @@ Bugs found and fixed during testing:
 - [ ] Change all four demo admin passwords, or delete those users and create real ones
 - [ ] Replace demo products, photos, banners and reviews with your own (all in /admin)
 - [ ] Edit About, Contact, Shipping, Returns, Privacy and Terms pages (Admin → Pages). The demo text is a starting point, not legal advice.
-- [ ] GSTIN, legal name, store state and every category's GST rate and HSN code checked with your accountant (Admin → Settings → Tax & GST, Admin → Categories)
-- [ ] Store name, address, phone, email and WhatsApp in Admin → Settings → General (they appear on invoices)
+- [ ] Company & Billing filled in (name, address, PIN, phone, email, website, GSTIN), and every category's GST rate and HSN code checked with your accountant (Admin → Company & Billing, Settings → Tax & GST, Categories)
+- [ ] Store name, support phone, email and WhatsApp in Admin → Settings → General
 - [ ] Delivery zones and PIN codes, shipping fees and free-shipping threshold checked
 - [ ] SMS provider keys set and a real OTP tested on your own phone
 - [ ] Razorpay live keys and webhook set, then a ₹1 test payment and a refund made

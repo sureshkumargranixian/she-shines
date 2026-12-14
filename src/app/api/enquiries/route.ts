@@ -4,17 +4,19 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { notifyAdmin } from "@/lib/messaging";
 import { normalizePhone } from "@/lib/utils";
+import { rule } from "@/lib/validators";
+import { checkCompanyName, checkMobile, checkName, checkText } from "@/lib/india";
 
 const Schema = z.object({
-  name: z.string().trim().min(2).max(80),
-  mobile: z.string().trim().max(16),
-  whatsapp: z.string().trim().max(16).optional().or(z.literal("")),
-  businessName: z.string().trim().max(120).optional(),
-  category: z.string().trim().max(80),
-  requirements: z.string().trim().min(5).max(2000),
-  quantity: z.string().trim().min(1).max(60),
-  location: z.string().trim().max(120).optional(),
-  additionalInfo: z.string().trim().max(500).optional(),
+  name: rule((v) => checkName(v, "your name")),
+  mobile: rule(checkMobile),
+  whatsapp: rule((v) => (v ? checkMobile(v).replace("mobile", "WhatsApp") : "")).optional(),
+  businessName: rule((v) => (v ? checkCompanyName(v).replace("company", "business") : "")).optional(),
+  category: z.string().trim().min(1, "Choose a category").max(80),
+  requirements: rule((v) => checkText(v, "requirements", 10, 2000)),
+  quantity: rule((v) => (/\d/.test(v) ? checkText(v, "quantity", 1, 60) : "Include a number, e.g. 150 pieces")),
+  location: rule((v) => (v ? checkText(v, "location", 2, 120) : "")).optional(),
+  additionalInfo: rule((v) => (v ? checkText(v, "additional information", 2, 500) : "")).optional(),
 });
 
 export const POST = handler(async (req: Request) => {

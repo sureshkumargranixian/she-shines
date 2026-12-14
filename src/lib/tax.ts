@@ -15,7 +15,7 @@ const norm = (v: string) => v.trim().toLowerCase().replace(/\s+/g, " ");
 
 /** Inter-state supply → IGST; same state → CGST + SGST. */
 export function isInterState(shipState: string, s: Settings) {
-  return norm(shipState) !== norm(s.tax.storeState || "");
+  return norm(shipState) !== norm(s.company.state || "");
 }
 
 export const paise = (p: number) => (p / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
