@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
+import Image from "@/components/AppImage";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Heart, Home, LayoutGrid, Menu, ShoppingBag, User, X, ChevronDown } from "lucide-react";

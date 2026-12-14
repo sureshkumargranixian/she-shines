@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import Image from "@/components/AppImage";
 import { useState } from "react";
 import { CheckCircle2, Loader2, X } from "lucide-react";
 import { api } from "./StoreProvider";

@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import NextLink from "next/link";
 import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -261,7 +262,7 @@ export function HomeBuilder({ initial, hasChanges }: { initial: HomeSection[]; h
     try {
       await adminApi("/api/admin/home", { method: "PUT", body: { action, sections } });
       setDirty(false);
-      if (win) win.location.href = "/?preview=draft";
+      if (win) win.location.href = withBase("/?preview=draft");
       toast(action === "publish" ? "Published — your homepage is live" : action === "discard" ? "Draft discarded" : "Draft saved");
       if (action === "discard") window.location.reload();
       else router.refresh();

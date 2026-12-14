@@ -1,4 +1,5 @@
 "use client";
+import { appFetch, withBase } from "@/lib/base-path";
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -30,8 +31,8 @@ export function AdminShell({ nav, admin, unread, children }: Props) {
     .filter((g) => g.items.length);
 
   async function logout() {
-    await fetch("/api/admin/auth/logout", { method: "POST" });
-    window.location.href = "/admin/login";
+    await appFetch("/api/admin/auth/logout", { method: "POST" });
+    window.location.href = withBase("/admin/login");
   }
 
   const sidebar = (
@@ -114,7 +115,7 @@ export function AdminShell({ nav, admin, unread, children }: Props) {
         </button>
         <span className="font-display text-lg tracking-[0.14em] lg:hidden">SHE ✦ SHINES</span>
         <div className="ml-auto flex items-center gap-2">
-          <a href="/" target="_blank" rel="noopener" className="btn-outline btn-sm hidden sm:inline-flex">
+          <a href={withBase("/")} target="_blank" rel="noopener" className="btn-outline btn-sm hidden sm:inline-flex">
             View store <ExternalLink className="size-3.5" />
           </a>
           <NextLink href="/admin/notifications" className="relative rounded-full p-2.5 hover:bg-mist" aria-label={`Notifications (${unread} unread)`}>

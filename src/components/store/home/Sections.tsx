@@ -1,4 +1,5 @@
-import Image from "next/image";
+import { withBase } from "@/lib/base-path";
+import Image from "@/components/AppImage";
 import Link from "next/link";
 import { Truck, Wallet, RotateCcw, ShieldCheck, Gift, Sparkles, BadgeCheck, Headphones } from "lucide-react";
 import { safeHref } from "@/lib/utils";
@@ -113,7 +114,7 @@ export function PromoBanner({ title, subtitle, image, mobileImage, buttonLabel, 
       <Link href={safeHref(link)} className="group relative block overflow-hidden rounded-[var(--radius-hero)] bg-ink">
         <div className="relative aspect-[4/5] sm:aspect-[16/6]">
           <picture>
-            {mobileImage && <source media="(max-width: 639px)" srcSet={mobileImage} />}
+            {mobileImage && <source media="(max-width: 639px)" srcSet={withBase(mobileImage)} />}
             <Image src={image} alt="" fill sizes="(max-width: 1320px) 100vw, 1320px" className="object-cover opacity-90 transition duration-700 group-hover:scale-[1.03]" />
           </picture>
           <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent sm:bg-gradient-to-r sm:from-black/65" />

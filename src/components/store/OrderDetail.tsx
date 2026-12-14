@@ -1,4 +1,5 @@
-import Image from "next/image";
+import { withBase } from "@/lib/base-path";
+import Image from "@/components/AppImage";
 import Link from "next/link";
 import type { Order, OrderItem, OrderStatusHistory, ReturnRequest, Payment } from "@prisma/client";
 import { Check, Download, ExternalLink, FileText } from "lucide-react";
@@ -29,7 +30,7 @@ export async function OrderDetail({ order, compact = false }: { order: FullOrder
           </div>
           <div className="flex flex-wrap gap-2">
             {order.status !== "PENDING" && (
-              <a href={`/api/account/orders/${encodeURIComponent(order.orderNumber)}/invoice`} download className="btn-gold btn-sm" data-testid="order-invoice-pdf">
+              <a href={withBase(`/api/account/orders/${encodeURIComponent(order.orderNumber)}/invoice`)} download className="btn-gold btn-sm" data-testid="order-invoice-pdf">
                 <Download className="size-4" /> Download invoice
               </a>
             )}

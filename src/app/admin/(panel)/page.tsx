@@ -1,3 +1,4 @@
+import { withBase } from "@/lib/base-path";
 import NextLink from "next/link";
 import { Suspense } from "react";
 import { AlertTriangle } from "lucide-react";
@@ -128,7 +129,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 {top.map((t) => (
                   <li key={t.product!.id} className="flex items-center gap-3">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={t.product!.images[0]?.url || "/icon.svg"} alt="" className="size-11 rounded-xl object-cover ring-1 ring-line" />
+                    <img src={withBase(t.product!.images[0]?.url || "/icon.svg")} alt="" className="size-11 rounded-xl object-cover ring-1 ring-line" />
                     <div className="min-w-0 flex-1">
                       <NextLink href={`/admin/products/${t.product!.id}`} className="block truncate text-sm font-medium hover:text-champagne-deep">{t.product!.name}</NextLink>
                       <p className="text-xs text-muted">{t.units} sold</p>

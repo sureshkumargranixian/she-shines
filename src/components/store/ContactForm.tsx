@@ -1,4 +1,5 @@
 "use client";
+import { appFetch } from "@/lib/base-path";
 import { useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { Field, firstInvalid, focusField } from "@/components/form/Field";
@@ -23,7 +24,7 @@ export function ContactForm() {
     if (bad) return setShowErrors(true), focusField(bad);
     setState("busy");
     setError("");
-    const res = await fetch("/api/contact", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(f) });
+    const res = await appFetch("/api/contact", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(f) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       setError(data.error || "Couldn't send your message");

@@ -1,6 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import { withBase } from "@/lib/base-path";
+import Image from "@/components/AppImage";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -43,7 +44,7 @@ export function HeroCarousel({ slides, interval = 5 }: { slides: Slide[]; interv
               <div key={s.id} aria-hidden={idx !== i} className={cn("absolute inset-0 transition-opacity duration-700", idx === i ? "opacity-100" : "pointer-events-none opacity-0")}>
                 <Link href={safeHref(s.link)} tabIndex={idx === i ? 0 : -1} className="absolute inset-0" aria-label={s.title}>
                   <picture>
-                    {s.mobileImage && <source media="(max-width: 639px)" srcSet={s.mobileImage} />}
+                    {s.mobileImage && <source media="(max-width: 639px)" srcSet={withBase(s.mobileImage)} />}
                     <Image src={s.desktopImage} alt="" fill priority={idx === 0} sizes="(max-width: 1320px) 100vw, 1320px" className={cn("object-cover transition-transform duration-[6000ms] ease-out", idx === i && "scale-[1.03]")} />
                   </picture>
                   <span className={cn("absolute inset-0", light ? "bg-gradient-to-t from-black/70 via-black/25 to-transparent sm:bg-gradient-to-r sm:from-black/70 sm:via-black/35" : "bg-gradient-to-r from-white/80 via-white/30 to-transparent")} />

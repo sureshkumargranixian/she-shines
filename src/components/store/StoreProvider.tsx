@@ -1,5 +1,6 @@
 "use client";
 
+import { withBase } from "@/lib/base-path";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, AlertCircle, X } from "lucide-react";
 
@@ -30,7 +31,7 @@ function readLocal(): string[] {
 }
 
 export async function api<T = unknown>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetch(withBase(url), {
     ...init,
     headers: { ...(init?.json !== undefined ? { "content-type": "application/json" } : {}), ...(init?.headers || {}) },
     body: init?.json !== undefined ? JSON.stringify(init.json) : init?.body,
@@ -131,7 +132,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             {t.kind === "success" ? <CheckCircle2 className="size-5 shrink-0 text-champagne" /> : <AlertCircle className="size-5 shrink-0 text-blush-deep" />}
             <span className="flex-1">{t.text}</span>
             {t.action && (
-              <a href={t.action.href} className="font-medium text-champagne underline-offset-2 hover:underline">
+              <a href={withBase(t.action.href)} className="font-medium text-champagne underline-offset-2 hover:underline">
                 {t.action.label}
               </a>
             )}

@@ -1,3 +1,4 @@
+import { withBase } from "@/lib/base-path";
 import NextLink from "next/link";
 import { notFound } from "next/navigation";
 import { Download, Printer } from "lucide-react";
@@ -37,8 +38,8 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             {o.isDemo && <Badge>Demo order</Badge>}
             <StatusBadge status={o.status} />
             <StatusBadge status={o.paymentStatus} />
-            <a href={`/admin/invoice/${o.id}`} target="_blank" rel="noopener" className="btn-outline btn-sm"><Printer className="size-4" /> Invoice</a>
-            {o.status !== "PENDING" && <a href={`/api/admin/orders/${o.id}/invoice`} download className="btn-gold btn-sm" data-testid="admin-invoice-pdf"><Download className="size-4" /> PDF</a>}
+            <a href={withBase(`/admin/invoice/${o.id}`)} target="_blank" rel="noopener" className="btn-outline btn-sm"><Printer className="size-4" /> Invoice</a>
+            {o.status !== "PENDING" && <a href={withBase(`/api/admin/orders/${o.id}/invoice`)} download className="btn-gold btn-sm" data-testid="admin-invoice-pdf"><Download className="size-4" /> PDF</a>}
           </>
         }
       />
@@ -49,7 +50,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
               {o.items.map((i) => (
                 <li key={i.id} className="flex items-center gap-4 px-5 py-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {i.image ? <img src={i.image} alt="" className="size-14 rounded-xl object-cover ring-1 ring-line" /> : <span className="size-14 rounded-xl bg-mist" />}
+                  {i.image ? <img src={withBase(i.image)} alt="" className="size-14 rounded-xl object-cover ring-1 ring-line" /> : <span className="size-14 rounded-xl bg-mist" />}
                   <div className="min-w-0 flex-1 text-sm">
                     {i.productId ? <NextLink href={`/admin/products/${i.productId}`} className="font-medium hover:text-champagne-deep">{i.name}</NextLink> : <span className="font-medium">{i.name}</span>}
                     <p className="text-xs text-muted">{i.sku}{i.variantLabel && ` · ${i.variantLabel}`}</p>

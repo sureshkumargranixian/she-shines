@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -77,7 +78,7 @@ export function InventoryTable({ rows, filter, q }: { rows: Row[]; filter: strin
             <li key={p.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start">
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {p.images[0] ? <img src={p.images[0].url} alt="" className="size-11 rounded-xl object-cover ring-1 ring-line" /> : <span className="size-11 rounded-xl bg-mist" />}
+                {p.images[0] ? <img src={withBase(p.images[0].url)} alt="" className="size-11 rounded-xl object-cover ring-1 ring-line" /> : <span className="size-11 rounded-xl bg-mist" />}
                 <div className="min-w-0">
                   <NextLink href={`/admin/products/${p.id}`} className="block truncate font-medium hover:text-champagne-deep">{p.name}</NextLink>
                   <p className="text-xs text-muted">{p.sku} {p.status !== "ACTIVE" && <Badge>{p.status.toLowerCase()}</Badge>}</p>

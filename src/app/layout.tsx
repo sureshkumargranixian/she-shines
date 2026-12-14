@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { withBase } from "@/lib/base-path";
 import { Bodoni_Moda, Jost } from "next/font/google";
 import { getSettings } from "@/lib/settings";
 import { env } from "@/lib/env";
@@ -16,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: { type: "website", siteName: s.general.storeName, images: s.seo.ogImage ? [s.seo.ogImage] : [], locale: "en_IN" },
     twitter: { card: "summary_large_image" },
     verification: s.seo.googleVerification ? { google: s.seo.googleVerification } : undefined,
-    icons: { icon: "/icon.svg" },
+    icons: { icon: withBase("/icon.svg") },
   };
 }
 

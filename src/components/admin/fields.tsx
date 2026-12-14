@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Loader2, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -267,7 +268,7 @@ export function ImageField({ id, value, onChange, folder }: { id?: string; value
       <div className="relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-mist">
         {value ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={value} alt="" className="size-full object-cover" />
+          <img src={withBase(value)} alt="" className="size-full object-cover" />
         ) : (
           <ImagePlus className="size-6 text-muted" />
         )}
@@ -352,7 +353,7 @@ export function ProductPicker({ value, onChange, max = 60 }: { value: string[]; 
                   onClick={() => value.length < max && onChange([...value, r.value])}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {r.image ? <img src={r.image} alt="" className="size-9 rounded-lg object-cover" /> : <span className="size-9 rounded-lg bg-mist" />}
+                  {r.image ? <img src={withBase(r.image)} alt="" className="size-9 rounded-lg object-cover" /> : <span className="size-9 rounded-lg bg-mist" />}
                   <span className="min-w-0">
                     <span className="block truncate">{r.label}</span>
                     <span className="block text-xs text-muted">{r.meta}</span>
@@ -369,7 +370,7 @@ export function ProductPicker({ value, onChange, max = 60 }: { value: string[]; 
           <li key={s.value} className="flex items-center gap-3 px-3 py-2 text-sm">
             <span className="w-5 text-xs text-muted">{i + 1}</span>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {s.image ? <img src={s.image} alt="" className="size-9 rounded-lg object-cover" /> : <span className="size-9 rounded-lg bg-mist" />}
+            {s.image ? <img src={withBase(s.image)} alt="" className="size-9 rounded-lg object-cover" /> : <span className="size-9 rounded-lg bg-mist" />}
             <span className="min-w-0 flex-1">
               <span className="block truncate">{s.label}</span>
               <span className="block text-xs text-muted">{s.meta}</span>

@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import { useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -385,7 +386,7 @@ export function ProductForm({ initial, categories, brands, attrs, tax }: { initi
             {error || (dirty ? "Unsaved changes" : p.id ? "All changes saved" : "New product")}
           </p>
           {p.id && p.status === "ACTIVE" && (
-            <a href={`/p/${initial.slug}`} target="_blank" rel="noopener" className="btn-ghost btn-sm"><ExternalLink className="size-4" /> View</a>
+            <a href={withBase(`/p/${initial.slug}`)} target="_blank" rel="noopener" className="btn-ghost btn-sm"><ExternalLink className="size-4" /> View</a>
           )}
           {p.status !== "ACTIVE" && (
             <button type="button" className="btn-outline" disabled={busy} onClick={() => save("ACTIVE")}>Save & publish</button>
@@ -470,7 +471,7 @@ function SortableImage({ img, index, onRemove, onPrimary, onAlt }: { img: Img; i
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("w-36 shrink-0", isDragging && "z-10")}>
       <div className={cn("group relative aspect-[4/5] overflow-hidden rounded-2xl bg-mist ring-1 ring-line", index === 0 && "ring-2 ring-champagne", isDragging && "shadow-lift")}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={img.url} alt={img.alt || ""} className="size-full cursor-grab object-cover active:cursor-grabbing" {...attributes} {...listeners} />
+        <img src={withBase(img.url)} alt={img.alt || ""} className="size-full cursor-grab object-cover active:cursor-grabbing" {...attributes} {...listeners} />
         {index === 0 && <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[0.7rem] font-medium shadow">Main photo</span>}
         <div className="absolute right-1.5 top-1.5 flex flex-col gap-1">
           <button type="button" onClick={onRemove} className="grid size-7 place-items-center rounded-full bg-white/90 text-danger shadow hover:bg-white" aria-label="Remove image"><X className="size-3.5" /></button>

@@ -1,3 +1,4 @@
+import { withBase } from "@/lib/base-path";
 import { Download } from "lucide-react";
 import { getSettings } from "@/lib/settings";
 import { formatDate, formatINR } from "@/lib/utils";
@@ -15,7 +16,7 @@ export async function Invoice({ order, pdfHref }: { order: InvoiceOrder; pdfHref
         <p className="text-sm text-ink-soft">{inv.issued ? "Download the PDF, or print this page." : "The invoice is issued once the payment is received."}</p>
         <div className="flex flex-wrap gap-2">
           {inv.issued && pdfHref && (
-            <a href={pdfHref} download className="btn-gold btn-sm" data-testid="download-invoice-pdf">
+            <a href={withBase(pdfHref)} download className="btn-gold btn-sm" data-testid="download-invoice-pdf">
               <Download className="size-4" /> Download PDF
             </a>
           )}

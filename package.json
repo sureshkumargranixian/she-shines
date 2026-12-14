@@ -14,7 +14,8 @@
     "db:clear-demo": "tsx scripts/clear-demo.ts",
     "images:fetch": "tsx scripts/fetch-demo-images.ts",
     "test": "tsx --test tests/unit/*.test.ts",
-    "test:e2e": "node tests/e2e/run.mjs"
+    "test:e2e": "node tests/e2e/run.mjs",
+    "test:subpath": "node tests/e2e/subpath.cjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

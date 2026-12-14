@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import { useId, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -169,7 +170,7 @@ export function ResourceManager({ resourceKey, canEdit = true }: { resourceKey: 
                       ))}
                       <td className="px-3 py-3 text-right whitespace-nowrap">
                         {res.previewHref && typeof row.slug === "string" && (
-                          <a href={res.previewHref.replace("{slug}", row.slug)} target="_blank" rel="noopener" className="inline-grid size-8 place-items-center rounded-full text-muted hover:bg-mist hover:text-ink" aria-label="View on website" title="View on website">
+                          <a href={withBase(res.previewHref.replace("{slug}", row.slug))} target="_blank" rel="noopener" className="inline-grid size-8 place-items-center rounded-full text-muted hover:bg-mist hover:text-ink" aria-label="View on website" title="View on website">
                             <ExternalLink className="size-4" />
                           </a>
                         )}
@@ -251,7 +252,7 @@ function Cell({ row, col, onToggle, onOpen }: { res: Resource; row: Row; col: Re
     case "image":
       return v ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={String(v)} alt="" className="size-11 rounded-xl object-cover ring-1 ring-line" />
+        <img src={withBase(String(v))} alt="" className="size-11 rounded-xl object-cover ring-1 ring-line" />
       ) : (
         <span className="block size-11 rounded-xl bg-mist" />
       );

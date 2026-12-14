@@ -1,4 +1,5 @@
 "use client";
+import { appFetch } from "@/lib/base-path";
 import { useState } from "react";
 import { Building2, Globe, Loader2, Mail, MapPin, Phone, Receipt } from "lucide-react";
 import { Field, firstInvalid, focusField } from "@/components/form/Field";
@@ -47,7 +48,7 @@ export function CompanyForm({ initial }: { initial: Company }) {
   async function lookupPin(pin: string) {
     if (pin.length !== 6 || checkPincode(pin)) return;
     try {
-      const r = await fetch(`/api/location/pincode?pin=${pin}`).then((x) => x.json());
+      const r = await appFetch(`/api/location/pincode?pin=${pin}`).then((x) => x.json());
       setC((x) => ({ ...x, city: x.city || r.city || "", district: x.district || r.district || "", state: r.state && STATE_NAMES.includes(r.state) ? r.state : x.state }));
     } catch {
       /* lookup is a convenience only */

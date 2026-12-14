@@ -1,3 +1,4 @@
+import { withBase } from "@/lib/base-path";
 import NextLink from "next/link";
 import { Download } from "lucide-react";
 import { requireAdminPage } from "@/lib/auth/admin";
@@ -61,8 +62,8 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
                 ))}
               </div>
             )}
-            <a href={`/api/admin/reports/export?${exportQs}&format=xlsx`} className="btn-outline btn-sm"><Download className="size-3.5" /> Excel</a>
-            <a href={`/api/admin/reports/export?${exportQs}&format=csv`} className="btn-ghost btn-sm">CSV</a>
+            <a href={withBase(`/api/admin/reports/export?${exportQs}&format=xlsx`)} className="btn-outline btn-sm"><Download className="size-3.5" /> Excel</a>
+            <a href={withBase(`/api/admin/reports/export?${exportQs}&format=csv`)} className="btn-ghost btn-sm">CSV</a>
           </div>
         }
       >

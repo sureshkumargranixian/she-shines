@@ -150,7 +150,8 @@ See `.env.example`.
 | Variable | Required | Purpose |
 |---|---|---|
 | `DATABASE_URL` | yes | PostgreSQL connection string |
-| `APP_URL` | yes | Public site URL, used for canonical links, the sitemap and the CSRF origin check |
+| `APP_URL` | yes | Public site URL, used for canonical links, the sitemap and the CSRF origin check. Include the sub-path if there is one, e.g. `https://srivelmurugantraders.com/sheshines` |
+| `NEXT_PUBLIC_BASE_PATH` | for a sub-path | e.g. `/sheshines`. Set it **before `npm run build`**: it is compiled in. Empty = domain root. |
 | `AUTH_SECRET` | yes | 32+ random characters (`openssl rand -hex 32`). The app refuses to start sessions in production without it. |
 | `APP_ENV` | yes | `production` on the live site. This hard-disables the development OTP. |
 | `AUTH_DEV_OTP` | dev only | `true` turns on the "last 5 digits" OTP outside production |
@@ -194,6 +195,37 @@ npm start                       # keep it running with a process manager (pm2, s
 - The rate limiter is in memory, one counter per instance. Across several instances, swap `src/lib/rate-limit.ts` for Redis (Upstash).
 - **Backups:** turn on the managed database's daily snapshots and point-in-time recovery, or on a VPS run a cron job such as `pg_dump -Fc $DATABASE_URL > /backups/sheshines-$(date +%F).dump`, keep 14 days, and copy the files off the server (for example `rclone` to S3 or R2). Back up `UPLOAD_DIR` too if images are stored locally. Test a restore once a month with `pg_restore -d <scratch-db> file.dump`.
 
+### Running under a sub-path (srivelmurugantraders.com/sheshines)
+
+The store can live inside another website's address. Nothing in the code names the path; it comes from `NEXT_PUBLIC_BASE_PATH`.
+
+**How it fits together:** the main site keeps running as it is. Its web server forwards every request that starts with `/sheshines` to the store (a Node.js process with its own PostgreSQL database) and passes the path on unchanged. Everything else on the main site is untouched.
+
+1. **A server that runs Node.js 20+.** A VPS (DigitalOcean, AWS Lightsail, Hostinger VPS and similar), or a cPanel host with a "Setup Node.js App" tool. Plain PHP-only shared hosting can't run the store.
+2. **A PostgreSQL database.** On the same VPS, or a managed one such as Neon or Supabase (free tiers work). Put its address in `DATABASE_URL`.
+3. **Build with the path:**
+   ```bash
+   cp .env.example .env      # fill in DATABASE_URL, AUTH_SECRET, APP_ENV=production, keys
+   # in .env: NEXT_PUBLIC_BASE_PATH="/sheshines"
+   #          APP_URL="https://srivelmurugantraders.com/sheshines"
+   npm ci
+   npm run db:migrate
+   npm run db:seed            # optional: demo catalogue; later run npm run db:clear-demo
+   npm run build
+   ```
+4. **Keep it running:** `pm2 start deploy/ecosystem.config.cjs` (see the file), or your host's Node.js app tool.
+5. **Forward the path from the main site:**
+   - **Nginx:** `deploy/nginx-sheshines.conf`.
+   - **Apache with root access:** `deploy/apache-sheshines.conf`.
+   - **cPanel "Setup Node.js App":** set *Application URL* to `srivelmurugantraders.com/sheshines`, *Application root* to the project folder and *Startup file* to `node_modules/next/dist/bin/next`, add the variables from step 3 there, and run the build. Hosts differ here, so check the result with step 6.
+   - **Main site on Vercel or Netlify:** add a rewrite of `/sheshines/:path*` to `https://<store-host>/sheshines/:path*`, and host the store separately (for example on Vercel with the same two variables).
+6. **Check it:** open `https://srivelmurugantraders.com/sheshines` and `/sheshines/admin`. From a computer with the project, `ORIGIN=https://srivelmurugantraders.com NEXT_PUBLIC_BASE_PATH=/sheshines npm run test:subpath` walks the store and admin and fails on any link, image or request that leaves the path. It places a Cash on Delivery order with a demo customer, so run it before `db:clear-demo`, or not at all on a live shop.
+7. **Search engines and payments:**
+   - `robots.txt` is only read at the domain root, so copy the lines from `https://srivelmurugantraders.com/sheshines/robots.txt` into the main site's `/robots.txt`. The sitemap is at `/sheshines/sitemap.xml`; submit it in Search Console.
+   - The Razorpay webhook address becomes `https://srivelmurugantraders.com/sheshines/api/payments/razorpay/webhook`.
+
+Login cookies belong to srivelmurugantraders.com, and use names that start with `ss_`, so they don't clash with the main site.
+
 ## 10. Tests
 
 ```bash
@@ -201,6 +233,7 @@ npm run typecheck               # tsc --noEmit
 npm test                        # unit tests (pricing, security)
 npm run build && npm start      # then, in another terminal:
 npm run test:e2e                # Playwright journeys against http://localhost:3000 (BASE_URL to change)
+npm run test:subpath           # after building with NEXT_PUBLIC_BASE_PATH=/sheshines: nothing escapes the sub-path
 ```
 
 The end-to-end suite makes four admin login attempts. Admin login allows 10 attempts per IP every 15 minutes, so restart the server between back-to-back runs. Set `SHOTS=<folder>` to save screenshots.
@@ -231,7 +264,7 @@ Bugs found and fixed during testing:
 
 - [ ] `APP_ENV=production` (the development OTP is now off) and `AUTH_DEV_OTP` removed
 - [ ] `AUTH_SECRET` set to a fresh 32+ character random value
-- [ ] `APP_URL` set to the real https domain
+- [ ] `APP_URL` set to the real https domain (with `/sheshines` and `NEXT_PUBLIC_BASE_PATH=/sheshines` if the store runs under the main site)
 - [ ] `npm run db:migrate` on the production database, then `npm run db:seed` **once** for the starter content, then `npm run db:clear-demo`
 - [ ] Change all four demo admin passwords, or delete those users and create real ones
 - [ ] Replace demo products, photos, banners and reviews with your own (all in /admin)

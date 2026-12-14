@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Eye, Loader2, Plus, Trash2 } from "lucide-react";
@@ -39,7 +40,7 @@ export function PageEditor({ page }: { page: P }) {
       const r = await adminApi<{ slug: string }>(`/api/admin/pages/${p.id}`, { method: "PUT", body: { ...p, action } });
       setDirty(false);
       toast(action === "publish" ? "Published — live on the website" : action === "unpublish" ? "Page hidden from the website" : "Draft saved");
-      if (win) win.location.href = `/pages/${r.slug}?preview=draft`;
+      if (win) win.location.href = withBase(`/pages/${r.slug}?preview=draft`);
       router.refresh();
     } catch (e) {
       win?.close();

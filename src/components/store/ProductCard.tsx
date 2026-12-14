@@ -1,4 +1,4 @@
-import Image from "next/image";
+import Image from "@/components/AppImage";
 import Link from "next/link";
 import { Flame, Star } from "lucide-react";
 import type { ProductCardData } from "@/lib/catalog";

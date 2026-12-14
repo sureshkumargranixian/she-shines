@@ -1,4 +1,5 @@
 "use client";
+import { appFetch, withBase } from "@/lib/base-path";
 import { splitInclusive } from "@/lib/pricing";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -152,7 +153,7 @@ export function ProductsTable({ rows }: { rows: Row[] }) {
                   <td className="px-2 py-3">
                     <div className="flex items-center gap-3">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {r.images[0] ? <img src={r.images[0].url} alt="" className="size-12 rounded-xl object-cover ring-1 ring-line" /> : <span className="size-12 rounded-xl bg-mist" />}
+                      {r.images[0] ? <img src={withBase(r.images[0].url)} alt="" className="size-12 rounded-xl object-cover ring-1 ring-line" /> : <span className="size-12 rounded-xl bg-mist" />}
                       <div className="min-w-0">
                         <NextLink href={`/admin/products/${r.id}`} className="block max-w-[20rem] truncate font-medium hover:text-champagne-deep">{r.name}</NextLink>
                         <p className="text-xs text-muted">
@@ -184,7 +185,7 @@ export function ProductsTable({ rows }: { rows: Row[] }) {
                   <td className="px-4 py-3"><StatusBadge status={r.status} /></td>
                   <td className="whitespace-nowrap px-3 py-3 text-right">
                     {r.status === "ACTIVE" && (
-                      <a href={`/p/${r.slug}`} target="_blank" rel="noopener" className="inline-grid size-8 place-items-center rounded-full text-muted hover:bg-mist hover:text-ink" title="View on website" aria-label="View on website"><ExternalLink className="size-4" /></a>
+                      <a href={withBase(`/p/${r.slug}`)} target="_blank" rel="noopener" className="inline-grid size-8 place-items-center rounded-full text-muted hover:bg-mist hover:text-ink" title="View on website" aria-label="View on website"><ExternalLink className="size-4" /></a>
                     )}
                     <NextLink href={`/admin/products/${r.id}`} className="inline-grid size-8 place-items-center rounded-full text-muted hover:bg-mist hover:text-ink" title="Edit" aria-label="Edit"><Pencil className="size-4" /></NextLink>
                     <button onClick={() => duplicate(r.id)} className="inline-grid size-8 place-items-center rounded-full text-muted hover:bg-mist hover:text-ink" title="Duplicate" aria-label="Duplicate"><Copy className="size-4" /></button>
@@ -212,7 +213,7 @@ export function ImportExport() {
     const fd = new FormData();
     fd.append("file", file);
     try {
-      const res = await fetch("/api/admin/products/import", { method: "POST", body: fd });
+      const res = await appFetch("/api/admin/products/import", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Import failed");
       setResult(data);
@@ -232,8 +233,8 @@ export function ImportExport() {
           <Download className="size-4" /> Import / export
         </summary>
         <div className="absolute right-0 z-20 mt-2 w-72 rounded-2xl border border-line bg-white p-2 shadow-lift">
-          <a className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-mist" href="/api/admin/products/export?format=xlsx"><Download className="size-4" /> Export to Excel (.xlsx)</a>
-          <a className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-mist" href="/api/admin/products/export?format=csv"><Download className="size-4" /> Export to CSV</a>
+          <a className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-mist" href={withBase("/api/admin/products/export?format=xlsx")}><Download className="size-4" /> Export to Excel (.xlsx)</a>
+          <a className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-mist" href={withBase("/api/admin/products/export?format=csv")}><Download className="size-4" /> Export to CSV</a>
           <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-mist" onClick={() => ref.current?.click()} disabled={busy}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} Import CSV or Excel
           </button>

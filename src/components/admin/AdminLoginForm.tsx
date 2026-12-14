@@ -1,4 +1,5 @@
 "use client";
+import { appFetch, withBase } from "@/lib/base-path";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 
@@ -12,14 +13,14 @@ export function AdminLoginForm() {
     e.preventDefault();
     setBusy(true);
     setError("");
-    const res = await fetch("/api/admin/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
+    const res = await appFetch("/api/admin/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       setError(data.error || "Sign in failed");
       setBusy(false);
       return;
     }
-    window.location.href = "/admin";
+    window.location.href = withBase("/admin");
   }
 
   return (

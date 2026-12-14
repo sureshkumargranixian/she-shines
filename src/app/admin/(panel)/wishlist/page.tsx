@@ -1,3 +1,4 @@
+import { withBase } from "@/lib/base-path";
 import NextLink from "next/link";
 import { requireAdminPage } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
@@ -45,7 +46,7 @@ export default async function WishlistAnalytics() {
                     <td>
                       <div className="flex items-center gap-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={p.images[0]?.url || "/icon.svg"} alt="" className="size-10 rounded-lg object-cover" />
+                        <img src={withBase(p.images[0]?.url || "/icon.svg")} alt="" className="size-10 rounded-lg object-cover" />
                         <NextLink href={`/admin/products/${p.id}`} className="font-medium hover:text-champagne-deep">{p.name}</NextLink>
                       </div>
                     </td>

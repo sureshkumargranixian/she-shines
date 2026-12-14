@@ -1,6 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import { appFetch } from "@/lib/base-path";
+import Image from "@/components/AppImage";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -42,7 +43,7 @@ export function SearchBar({ placeholder, popular, showRecent }: { placeholder: s
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/search/suggest?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
+        const res = await appFetch(`/api/search/suggest?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
         setData(await res.json());
       } catch {}
       setLoading(false);

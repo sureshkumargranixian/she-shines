@@ -1,5 +1,9 @@
 import type { NextConfig } from "next";
 
+// Optional sub-path, e.g. "/sheshines" to serve the store at https://example.com/sheshines.
+// Compiled in at build time: rebuild after changing it.
+const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/+$/, "");
+
 const s3Host = (() => {
   try {
     return process.env.S3_PUBLIC_URL ? new URL(process.env.S3_PUBLIC_URL).hostname : null;
@@ -24,6 +28,7 @@ const csp = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  ...(basePath ? { basePath } : {}),
   // pdfkit reads its built-in font metrics from disk at runtime, so load it with Node's require.
   serverExternalPackages: ["pdfkit"],
   // Invoice PDF fonts are read with fs; make sure they ship with the server build.
@@ -31,7 +36,7 @@ const nextConfig: NextConfig = {
   images: {
     formats: ["image/avif", "image/webp"],
     qualities: [60, 75, 85],
-    localPatterns: [{ pathname: "/images/**" }, { pathname: "/media/**" }],
+    localPatterns: [{ pathname: `${basePath}/images/**` }, { pathname: `${basePath}/media/**` }],
     remotePatterns: s3Host ? [{ protocol: "https", hostname: s3Host }] : [],
     minimumCacheTTL: 60 * 60 * 24 * 30,
   },

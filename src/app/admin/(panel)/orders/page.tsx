@@ -1,3 +1,4 @@
+import { withBase } from "@/lib/base-path";
 import NextLink from "next/link";
 import { Download } from "lucide-react";
 import { requireAdminPage } from "@/lib/auth/admin";
@@ -42,7 +43,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<R
       <PageHeader
         title="Orders"
         description="Search, filter and update orders. Open an order to change its status, add tracking, print the invoice or refund."
-        actions={<a href={`/api/admin/orders/export?${exportQs}`} className="btn-outline"><Download className="size-4" /> Export CSV</a>}
+        actions={<a href={withBase(`/api/admin/orders/export?${exportQs}`)} className="btn-outline"><Download className="size-4" /> Export CSV</a>}
       />
       <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto pb-1">
         {tab("", "All")}

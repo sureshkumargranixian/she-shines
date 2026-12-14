@@ -1,7 +1,8 @@
 "use client";
 
+import { appFetch } from "@/lib/base-path";
 import { useEffect, useState } from "react";
-import Image from "next/image";
+import Image from "@/components/AppImage";
 import Link from "next/link";
 import { formatINR, discountPercent } from "@/lib/utils";
 import { SectionHeadingClient } from "./SectionHeadingClient";
@@ -24,7 +25,7 @@ export function RecentlyViewed({ title = "Recently viewed", excludeId }: { title
       ids = JSON.parse(localStorage.getItem(KEY) || "[]").filter((i: string) => i !== excludeId).slice(0, 12);
     } catch {}
     if (!ids.length) return;
-    fetch(`/api/products/cards?ids=${ids.join(",")}`)
+    appFetch(`/api/products/cards?ids=${ids.join(",")}`)
       .then((r) => r.json())
       .then((d) => setItems(d.products || []))
       .catch(() => {});
