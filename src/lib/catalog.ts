@@ -2,6 +2,7 @@ import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { discountPercent } from "@/lib/utils";
+import { expireSales } from "@/lib/offers";
 
 export const productCardSelect = {
   id: true,
@@ -14,6 +15,7 @@ export const productCardSelect = {
   isBestSeller: true,
   isNewArrival: true,
   isTrending: true,
+  saleEndsAt: true,
   ratingAvg: true,
   ratingCount: true,
   images: { select: { url: true, alt: true }, orderBy: { sortOrder: "asc" }, take: 2 },
@@ -61,6 +63,7 @@ export async function categoryAncestors(categoryId: string) {
 }
 
 export async function getProductsForRail(source: string, opts: { limit?: number; productIds?: string[]; categoryId?: string; excludeId?: string } = {}) {
+  await expireSales();
   const limit = opts.limit ?? 10;
   const where: Prisma.ProductWhereInput = { ...activeProduct, ...(opts.excludeId ? { id: { not: opts.excludeId } } : {}) };
   let orderBy: Prisma.ProductOrderByWithRelationInput[] = [{ soldCount: "desc" }];
@@ -128,6 +131,7 @@ export type Facet = { key: string; label: string; options: { value: string; coun
  * Comfortable for catalogues up to tens of thousands of products.
  */
 export async function loadListing(base: Prisma.ProductWhereInput, params: ListingParams, attributeGroup?: string) {
+  await expireSales();
   const rows = await db.product.findMany({
     where: { ...activeProduct, ...base },
     select: {

@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, horizontalListSortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Copy, ExternalLink, ImagePlus, Loader2, Plus, Star, Trash2, X } from "lucide-react";
+import { Copy, ExternalLink, ImagePlus, Loader2, Plus, Receipt, Star, Timer, Trash2, X } from "lucide-react";
+import { GST_RATES, baseFromInclusive, inclusiveFromBase, splitInclusive } from "@/lib/pricing";
 import { cn, discountPercent, slugify } from "@/lib/utils";
 import { adminApi, toast, uploadImage } from "./client";
-import { ProductPicker, Toggle } from "./fields";
+import { ProductPicker, Toggle, toLocalInput } from "./fields";
 import { RichText } from "./RichText";
 
-import type { AttrDef, CatOpt, ProductValue } from "@/lib/admin/product-types";
+import type { AttrDef, CatOpt, ProductValue, TaxDefaults } from "@/lib/admin/product-types";
 type Img = ProductValue["images"][number];
 type Variant = ProductValue["variants"][number];
 
@@ -25,8 +26,127 @@ function Section({ title, description, children, id }: { title: string; descript
 }
 
 const num = (v: string) => (v === "" ? null : Number(v));
+const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-export function ProductForm({ initial, categories, brands, attrs }: { initial: ProductValue; categories: CatOpt[]; brands: { id: string; name: string }[]; attrs: AttrDef[] }) {
+function PricingEditor({ p, set, cat, tax, off }: { p: ProductValue; set: <K extends keyof ProductValue>(k: K, v: ProductValue[K]) => void; cat?: CatOpt; tax: TaxDefaults; off: number }) {
+  const inheritedRate = cat?.gstRate ?? tax.defaultGstRate;
+  const rate = p.gstRate ?? inheritedRate;
+  const [baseText, setBaseText] = useState(() => (typeof p.price === "number" ? String(baseFromInclusive(p.price, rate)) : ""));
+  const price = typeof p.price === "number" ? p.price : null;
+  const split = price ? splitInclusive(price, rate) : null;
+  const offerOn = !!p.saleEndsAt;
+
+  function setRate(v: number | null) {
+    set("gstRate", v);
+    const r = v ?? inheritedRate;
+    // Typing before GST keeps the base fixed and recalculates what the customer pays.
+    if (!p.priceIncludesGst && baseText !== "") set("price", inclusiveFromBase(Number(baseText), r));
+    else if (price) setBaseText(String(baseFromInclusive(price, r)));
+  }
+  function setMode(includes: boolean) {
+    set("priceIncludesGst", includes);
+    if (price) setBaseText(String(baseFromInclusive(price, rate)));
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="inline-grid grid-cols-2 gap-1 rounded-full bg-mist p-1 text-sm" role="radiogroup" aria-label="How you type prices">
+        {[true, false].map((inc) => (
+          <button key={String(inc)} type="button" role="radio" aria-checked={p.priceIncludesGst === inc} onClick={() => setMode(inc)} className={cn("rounded-full px-4 py-2 transition", p.priceIncludesGst === inc ? "bg-white font-medium shadow-soft" : "text-ink-soft hover:text-ink")}>
+            {inc ? "Price includes GST" : "Price before GST"}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div>
+          <label className="label" htmlFor="mrp">MRP (₹, incl. GST) <span className="text-rose">*</span></label>
+          <input id="mrp" type="number" min={1} required className="input" value={p.mrp} onChange={(e) => set("mrp", e.target.value === "" ? "" : Number(e.target.value))} />
+          <p className="mt-1 text-xs text-muted">As printed on the pack — MRP always includes tax</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="gstRate">GST rate</label>
+          <select id="gstRate" className="input" value={p.gstRate === null ? "" : String(p.gstRate)} onChange={(e) => setRate(e.target.value === "" ? null : Number(e.target.value))}>
+            <option value="">{cat ? `Category default (${inheritedRate}%)` : `Store default (${inheritedRate}%)`}</option>
+            {GST_RATES.map((r) => (
+              <option key={r} value={r}>{r}%</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="hsn">HSN code</label>
+          <input id="hsn" inputMode="numeric" maxLength={8} className="input" placeholder={cat?.hsnCode ? `${cat.hsnCode} (category)` : "e.g. 7117"} value={p.hsnCode} onChange={(e) => set("hsnCode", e.target.value.replace(/\D/g, ""))} />
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        {p.priceIncludesGst ? (
+          <div>
+            <label className="label" htmlFor="price">Selling price (₹, incl. GST) <span className="text-rose">*</span></label>
+            <input id="price" type="number" min={1} required className="input" value={p.price} onChange={(e) => { const v = e.target.value === "" ? "" : Number(e.target.value); set("price", v); if (v !== "") setBaseText(String(baseFromInclusive(v, rate))); }} />
+          </div>
+        ) : (
+          <div>
+            <label className="label" htmlFor="base">Price before GST (₹) <span className="text-rose">*</span></label>
+            <input id="base" type="number" min={0.01} step={0.01} required className="input" value={baseText} onChange={(e) => { setBaseText(e.target.value); set("price", e.target.value === "" ? "" : inclusiveFromBase(Number(e.target.value), rate)); }} />
+            <p className="mt-1 text-xs text-muted">Customer price is rounded to the nearest rupee</p>
+          </div>
+        )}
+        <div className="sm:col-span-2">
+          <div className="rounded-2xl bg-gradient-to-br from-champagne-light/60 to-blush/50 p-4" aria-live="polite">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-champagne-deep"><Receipt className="size-3.5" /> Price breakdown</p>
+            {split ? (
+              <dl className="mt-2 grid grid-cols-3 gap-2 text-sm">
+                <div><dt className="text-xs text-ink-soft">Before GST</dt><dd className="font-semibold" data-testid="price-before-gst">{inr(split.taxable)}</dd></div>
+                <div><dt className="text-xs text-ink-soft">GST {rate}%</dt><dd className="font-semibold" data-testid="gst-amount">{inr(split.gst)}</dd></div>
+                <div><dt className="text-xs text-ink-soft">Customer pays</dt><dd className="font-semibold">{inr(price!)}</dd></div>
+              </dl>
+            ) : (
+              <p className="mt-2 text-sm text-muted">Enter a price to see the GST split.</p>
+            )}
+            <p className="mt-2 text-xs text-ink-soft">
+              {split && rate > 0 ? `In your state: CGST ${inr(Math.floor(split.gstPaise / 2) / 100)} + SGST ${inr((split.gstPaise - Math.floor(split.gstPaise / 2)) / 100)}. Other states: IGST ${inr(split.gst)}. ` : ""}
+              {typeof p.price === "number" && typeof p.mrp === "number" && p.price > p.mrp ? <span className="text-danger">Price is above MRP.</span> : off > 0 ? `${off}% off MRP — calculated automatically.` : "No discount on MRP."}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className={cn("rounded-2xl border p-4 transition", offerOn ? "border-rose/40 bg-blush/30" : "border-line")}>
+        <Toggle
+          checked={offerOn}
+          onChange={(on) => {
+            if (on) {
+              const end = new Date(Date.now() + 3 * 86400000);
+              end.setHours(23, 59, 0, 0);
+              set("saleEndsAt", end.toISOString());
+              if (p.priceAfterSale == null && typeof p.mrp === "number") set("priceAfterSale", p.mrp);
+            } else {
+              set("saleEndsAt", "");
+              set("priceAfterSale", null);
+            }
+          }}
+          label="Limited-time offer — show an ‘Offer ends in’ timer"
+        />
+        {offerOn && (
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="label" htmlFor="saleEnds"><Timer className="mr-1 inline size-3.5" />Offer ends at</label>
+              <input id="saleEnds" type="datetime-local" suppressHydrationWarning className="input" value={toLocalInput(p.saleEndsAt)} onChange={(e) => set("saleEndsAt", e.target.value ? new Date(e.target.value).toISOString() : "")} />
+            </div>
+            <div>
+              <label className="label" htmlFor="afterSale">Price after the offer ends (₹, incl. GST)</label>
+              <input id="afterSale" type="number" min={1} className="input" value={p.priceAfterSale ?? ""} onChange={(e) => set("priceAfterSale", num(e.target.value))} />
+              <p className="mt-1 text-xs text-muted">Must be higher than today&apos;s price. The selling price switches to this automatically when the timer ends — so the timer is always genuine.</p>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ProductForm({ initial, categories, brands, attrs, tax }: { initial: ProductValue; categories: CatOpt[]; brands: { id: string; name: string }[]; attrs: AttrDef[]; tax: TaxDefaults }) {
   const router = useRouter();
   const [p, setP] = useState<ProductValue>(initial);
   const [busy, setBusy] = useState(false);
@@ -146,23 +266,8 @@ export function ProductForm({ initial, categories, brands, attrs }: { initial: P
             <ImagesEditor images={p.images} onChange={(v) => set("images", v)} productName={p.name} />
           </Section>
 
-          <Section title="Price">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <label className="label" htmlFor="mrp">MRP (₹) <span className="text-rose">*</span></label>
-                <input id="mrp" type="number" min={1} required className="input" value={p.mrp} onChange={(e) => set("mrp", e.target.value === "" ? "" : Number(e.target.value))} />
-              </div>
-              <div>
-                <label className="label" htmlFor="price">Selling price (₹) <span className="text-rose">*</span></label>
-                <input id="price" type="number" min={1} required className="input" value={p.price} onChange={(e) => set("price", e.target.value === "" ? "" : Number(e.target.value))} />
-              </div>
-              <div>
-                <span className="label">Discount</span>
-                <div className={cn("rounded-full px-4 py-2.5 text-sm", off > 0 ? "bg-emerald-50 text-emerald-800" : "bg-mist text-muted")}>
-                  {typeof p.price === "number" && typeof p.mrp === "number" && p.price > p.mrp ? "Price is above MRP" : off > 0 ? `${off}% off — calculated automatically` : "No discount"}
-                </div>
-              </div>
-            </div>
+          <Section title="Price & GST" description="Customers always see the price including GST. Type it whichever way is easier — admin works out the rest.">
+            <PricingEditor p={p} set={set} cat={cat} tax={tax} off={off} />
           </Section>
 
           <Section title="Stock & variants" description={`Add variants when the product comes in ${isMakeup ? "shades" : "sizes or colours"} with their own stock.`}>

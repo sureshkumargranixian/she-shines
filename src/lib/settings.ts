@@ -80,6 +80,29 @@ export const SETTING_DEFAULTS = {
     showPopular: true,
     showRecent: true,
   },
+  tax: {
+    gstin: "",
+    legalName: "",
+    /** State the store ships from — decides CGST+SGST (same state) or IGST (other states). */
+    storeState: "Tamil Nadu",
+    /** Used when neither the product nor its category has a rate. */
+    defaultGstRate: 18,
+    /** Shipping/COD charges follow the main item's GST rate (composite supply). Turn off to use chargesGstRate. */
+    chargesFollowItems: true,
+    chargesGstRate: 18,
+    /** How new products ask for the price in admin. */
+    newProductsPriceIncludesGst: true,
+    showGstOnProductPage: true,
+  },
+  urgency: {
+    showLowStock: true,
+    lowStockAt: 5,
+    showSellingFast: true,
+    sellingFastMinSold: 5,
+    sellingFastDays: 7,
+    showRecentSales: true,
+    showOfferCountdown: true,
+  },
 };
 
 export type Settings = typeof SETTING_DEFAULTS;

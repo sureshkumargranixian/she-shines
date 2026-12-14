@@ -6,6 +6,7 @@ import { GUEST_CART_COOKIE, cookieOptions } from "@/lib/auth/jwt";
 import { categoryAncestors } from "@/lib/catalog";
 import { computeTotals, lineUnitPrice, type PricedLine } from "@/lib/pricing";
 import { getSettings } from "@/lib/settings";
+import { expireSales } from "@/lib/offers";
 
 const cartInclude = {
   items: {
@@ -35,6 +36,7 @@ const cartInclude = {
 
 /** Finds the current cart (customer or guest). Creates one when `create` is true. */
 export async function getCart(create = false) {
+  await expireSales(true); // an ended offer must never be charged
   const customer = await getCustomer();
   if (customer) {
     const existing = await db.cart.findUnique({ where: { customerId: customer.id }, include: cartInclude });

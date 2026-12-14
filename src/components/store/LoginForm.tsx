@@ -45,14 +45,16 @@ export function LoginForm({ devMode }: { devMode: boolean }) {
     setBusy(false);
   }
 
-  async function verify(e: React.FormEvent) {
-    e.preventDefault();
+  async function verify(e?: React.FormEvent, value = code) {
+    e?.preventDefault();
+    if (busy) return;
     setError("");
     setBusy(true);
     try {
-      const r = await api<{ needsName: boolean }>("/api/auth/otp/verify", { method: "POST", json: { phone: phone.replace(/\D/g, ""), code } });
+      const r = await api<{ needsName: boolean }>("/api/auth/otp/verify", { method: "POST", json: { phone: phone.replace(/\D/g, ""), code: value } });
       await refresh();
-      if (r.needsName) setStep("name");
+      // Checkout collects the name with the delivery address, so skip the extra screen there.
+      if (r.needsName && !safeNext.startsWith("/checkout")) setStep("name");
       else {
         router.replace(safeNext);
         router.refresh();
@@ -109,7 +111,11 @@ export function LoginForm({ devMode }: { devMode: boolean }) {
           <label htmlFor="otp" className="label">
             {codeLen}-digit code
           </label>
-          <input ref={otpRef} id="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={codeLen} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className="input text-center text-2xl tracking-[0.5em]" />
+          <input ref={otpRef} id="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={codeLen} value={code} onChange={(e) => {
+              const v = e.target.value.replace(/\D/g, "").slice(0, codeLen);
+              setCode(v);
+              if (v.length === codeLen) verify(undefined, v); // verify as soon as the last digit is in
+            }} className="input text-center text-2xl tracking-[0.5em]" />
           {devMode && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">Development mode: the code is the last 5 digits of your mobile number.</p>}
           {error && <p className="mt-3 text-sm text-danger">{error}</p>}
           <button className="btn-primary mt-5 w-full" disabled={busy || code.length < codeLen}>

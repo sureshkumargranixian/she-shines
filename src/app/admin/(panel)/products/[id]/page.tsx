@@ -27,6 +27,8 @@ export default async function EditProduct({ params }: { params: Promise<{ id: st
     images: p.images.map((i) => ({ url: i.url, alt: i.alt })),
     variants: p.variants.map((v) => ({ id: v.id, sku: v.sku, size: v.size, color: v.color, shade: v.shade, price: v.price, mrp: v.mrp, stock: v.stock, active: v.active })),
     boughtTogether: p.boughtTogether,
+    gstRate: p.gstRate, hsnCode: p.hsnCode || "", priceIncludesGst: p.priceIncludesGst,
+    saleEndsAt: p.saleEndsAt && p.saleEndsAt > new Date() ? p.saleEndsAt.toISOString() : "", priceAfterSale: p.saleEndsAt && p.saleEndsAt > new Date() ? p.priceAfterSale : null,
   };
   return (
     <>

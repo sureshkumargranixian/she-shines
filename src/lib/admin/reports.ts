@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { abandonedCarts, categorySales, productSales, salesSeries, type Range } from "./analytics";
+import { SALE_STATUSES, abandonedCarts, categorySales, productSales, salesSeries, type Range } from "./analytics";
 
 export const REPORT_TYPES = [
   ["sales", "Sales"],
@@ -8,6 +8,7 @@ export const REPORT_TYPES = [
   ["inventory", "Inventory"],
   ["abandoned", "Abandoned carts"],
   ["coupons", "Coupons"],
+  ["gst", "GST summary"],
 ] as const;
 export type ReportType = (typeof REPORT_TYPES)[number][0];
 export type Unit = "day" | "week" | "month" | "year";
@@ -77,6 +78,49 @@ export async function buildReport(type: ReportType, range: Range, unit: Unit): P
       return {
         columns: [{ key: "code", label: "Coupon" }, { key: "orders", label: "Orders", num: true }, { key: "discount", label: "Discount given", money: true }, { key: "revenue", label: "Order revenue", money: true }],
         rows: used.map((u) => ({ code: u.couponCode!, orders: u._count, discount: u._sum.discount || 0, revenue: u._sum.total || 0 })).sort((a, b) => b.orders - a.orders),
+      };
+    }
+    case "gst": {
+      // Output GST on confirmed sales, by rate and supply type — the numbers for GSTR-1 / GSTR-3B.
+      const orders = await db.order.findMany({
+        where: { placedAt: { gte: range.from, lt: range.to }, status: { in: [...SALE_STATUSES] } },
+        select: { interState: true, shippingFee: true, codFee: true, chargesGstPaise: true, items: { select: { gstRate: true, taxablePaise: true, gstPaise: true } } },
+      });
+      const acc = new Map<string, { rate: number; inter: boolean; orders: Set<number>; taxable: number; gst: number }>();
+      const add = (rate: number, inter: boolean, taxable: number, gst: number, idx: number) => {
+        const k = `${rate}|${inter}`;
+        const a = acc.get(k) || { rate, inter, orders: new Set<number>(), taxable: 0, gst: 0 };
+        a.taxable += taxable;
+        a.gst += gst;
+        a.orders.add(idx);
+        acc.set(k, a);
+      };
+      orders.forEach((o, idx) => {
+        for (const it of o.items) add(it.gstRate, o.interState, it.taxablePaise, it.gstPaise, idx);
+        const charges = (o.shippingFee + o.codFee) * 100;
+        if (charges > 0) {
+          const taxable = charges - o.chargesGstPaise;
+          add(taxable > 0 ? Math.round((o.chargesGstPaise / taxable) * 1000) / 10 : 0, o.interState, taxable, o.chargesGstPaise, idx);
+        }
+      });
+      const r2 = (p: number) => Math.round(p) / 100;
+      return {
+        columns: [
+          { key: "rate", label: "GST rate" }, { key: "supply", label: "Supply" }, { key: "orders", label: "Orders", num: true },
+          { key: "taxable", label: "Taxable value (₹)", num: true }, { key: "cgst", label: "CGST (₹)", num: true }, { key: "sgst", label: "SGST (₹)", num: true }, { key: "igst", label: "IGST (₹)", num: true }, { key: "gst", label: "Total GST (₹)", num: true },
+        ],
+        rows: [...acc.values()]
+          .sort((a, b) => a.rate - b.rate || Number(a.inter) - Number(b.inter))
+          .map((a) => ({
+            rate: `${a.rate}%`,
+            supply: a.inter ? "Inter-state (IGST)" : "Intra-state (CGST + SGST)",
+            orders: a.orders.size,
+            taxable: r2(a.taxable),
+            cgst: a.inter ? 0 : r2(Math.floor(a.gst / 2)),
+            sgst: a.inter ? 0 : r2(a.gst - Math.floor(a.gst / 2)),
+            igst: a.inter ? r2(a.gst) : 0,
+            gst: r2(a.gst),
+          })),
       };
     }
   }

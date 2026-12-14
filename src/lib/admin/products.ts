@@ -1,3 +1,6 @@
+import { getSettings } from "@/lib/settings";
+import { resolveGst } from "@/lib/tax";
+import { splitInclusive } from "@/lib/pricing";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -56,8 +59,18 @@ export const ProductInput = z
     images: z.array(z.object({ url: imgUrl, alt: optStr(160) })).max(5, "Up to 5 images per product").default([]),
     variants: z.array(VariantInput).max(60).default([]),
     boughtTogether: z.array(z.string()).max(6).default([]),
+    gstRate: z.union([z.coerce.number().min(0).max(40), z.null(), z.literal("")]).transform((v) => (v === "" ? null : v)).default(null),
+    hsnCode: z.string().trim().regex(/^(\d{4,8})?$/, "HSN code: 4 to 8 digits").optional().nullable().transform((v) => v || null),
+    priceIncludesGst: z.boolean().default(true),
+    saleEndsAt: z.union([z.coerce.date(), z.null(), z.literal("")]).transform((v) => (v === "" ? null : v)).default(null),
+    priceAfterSale: optInt,
   })
-  .refine((p) => p.price <= p.mrp, { message: "Selling price can't be higher than MRP", path: ["price"] });
+  .refine((p) => p.price <= p.mrp, { message: "Selling price can't be higher than MRP", path: ["price"] })
+  .refine((p) => !p.saleEndsAt || (p.priceAfterSale != null && p.priceAfterSale > p.price && p.priceAfterSale <= p.mrp), {
+    message: "Offer: the price after the offer ends must be higher than today's price and not above MRP",
+    path: ["priceAfterSale"],
+  })
+  .refine((p) => !p.saleEndsAt || p.saleEndsAt.getTime() > Date.now(), { message: "Offer end time must be in the future", path: ["saleEndsAt"] });
 
 export type ProductInputT = z.infer<typeof ProductInput>;
 
@@ -122,6 +135,11 @@ export async function saveProduct(input: unknown, id?: string) {
     seoTitle: p.seoTitle,
     seoDescription: p.seoDescription,
     boughtTogether: p.boughtTogether.filter((b) => b !== id),
+    gstRate: p.gstRate,
+    hsnCode: p.hsnCode,
+    priceIncludesGst: p.priceIncludesGst,
+    saleEndsAt: p.saleEndsAt,
+    priceAfterSale: p.saleEndsAt ? p.priceAfterSale : null,
   };
 
   return db.$transaction(async (tx) => {
@@ -170,7 +188,7 @@ export async function duplicateProduct(id: string) {
 // ─── CSV / Excel ───────────────────────────────────────────────────
 
 export const EXPORT_COLUMNS = [
-  "sku", "name", "category", "subcategory", "brand", "mrp", "price", "stock", "status", "color", "material", "occasion", "tags",
+  "sku", "name", "category", "subcategory", "brand", "mrp", "price", "gstRate", "hsnCode", "priceBeforeGst", "gstAmount", "stock", "status", "color", "material", "occasion", "tags",
   "shortDescription", "description", "isFeatured", "isBestSeller", "isNewArrival", "isTrending", "weightGrams", "image1", "image2", "image3", "image4", "image5", "variants",
 ] as const;
 
@@ -178,13 +196,16 @@ export async function exportRows() {
   const products = await db.product.findMany({
     orderBy: { createdAt: "asc" },
     include: {
-      category: { select: { name: true, parent: { select: { name: true } } } },
+      category: { select: { name: true, gstRate: true, hsnCode: true, parent: { select: { name: true, gstRate: true, hsnCode: true } } } },
       brand: { select: { name: true } },
       images: { orderBy: { sortOrder: "asc" } },
       variants: { where: { active: true }, orderBy: { sortOrder: "asc" } },
     },
   });
+  const settings = await getSettings();
   return products.map((p) => {
+    const tax = resolveGst(p, settings);
+    const split = splitInclusive(p.price, tax.rate);
     const row: Record<string, string | number> = {
       sku: p.sku,
       name: p.name,
@@ -193,6 +214,10 @@ export async function exportRows() {
       brand: p.brand?.name || "",
       mrp: p.mrp,
       price: p.price,
+      gstRate: p.gstRate ?? "",
+      hsnCode: p.hsnCode || "",
+      priceBeforeGst: split.taxable,
+      gstAmount: split.gst,
       stock: p.stock,
       status: p.status,
       color: p.color || "",
@@ -281,6 +306,11 @@ export async function importRows(rows: Record<string, unknown>[]) {
         images: images.length ? images : existing?.images.map((im) => ({ url: im.url, alt: im.alt })) || [],
         variants: variantSpecs.length ? variants : existing?.variants.filter((v) => !v.sku.endsWith("-RETIRED")).map((v) => ({ ...v })) || [],
         boughtTogether: existing?.boughtTogether || [],
+        gstRate: r.gstRate !== undefined && r.gstRate !== "" ? Number(r.gstRate) : existing?.gstRate ?? null,
+        hsnCode: r.hsnCode !== undefined ? String(r.hsnCode) : existing?.hsnCode ?? null,
+        priceIncludesGst: existing?.priceIncludesGst ?? true,
+        saleEndsAt: existing?.saleEndsAt && existing.saleEndsAt > new Date() ? existing.saleEndsAt : null,
+        priceAfterSale: existing?.priceAfterSale ?? null,
       };
       if (input.status === "ACTIVE" && !input.images.length) input.status = "DRAFT";
       await saveProduct(input, existing?.id);

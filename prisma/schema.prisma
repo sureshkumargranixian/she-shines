@@ -123,6 +123,8 @@ model Category {
   parent         Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Cascade)
   children       Category[] @relation("CategoryTree")
   attributeGroup String     @default("general")
+  gstRate        Float?
+  hsnCode        String?
   sortOrder      Int        @default(0)
   active         Boolean    @default(true)
   showInNav      Boolean    @default(true)
@@ -180,6 +182,14 @@ model Product {
   brand           Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
   mrp             Int
   price           Int
+  /// GST % for this product; null = use the category's rate, then the store default.
+  gstRate         Float?
+  hsnCode         String?
+  /// How the owner prefers to type prices in admin. Stored prices are always what the customer pays (GST included).
+  priceIncludesGst Boolean         @default(true)
+  /// Limited-time offer: the current price holds until this moment, then the price becomes priceAfterSale.
+  saleEndsAt      DateTime?
+  priceAfterSale  Int?
   stock           Int              @default(0)
   lowStockAt      Int              @default(5)
   weightGrams     Int?
@@ -219,6 +229,7 @@ model Product {
   @@index([status, price])
   @@index([status, createdAt])
   @@index([status, soldCount])
+  @@index([saleEndsAt])
 }
 
 model ProductImage {
@@ -510,6 +521,12 @@ model Order {
   shippingFee    Int           @default(0)
   codFee         Int           @default(0)
   total          Int
+  /// GST contained in the total, in paise (items + shipping/COD charges).
+  taxablePaise   Int           @default(0)
+  gstPaise       Int           @default(0)
+  chargesGstPaise Int          @default(0)
+  /// true = IGST (delivery outside the store's state); false = CGST + SGST.
+  interState     Boolean       @default(false)
   shipName       String
   shipPhone      String
   shipHouse      String
@@ -558,6 +575,11 @@ model OrderItem {
   price       Int
   quantity    Int
   total       Int
+  gstRate     Float           @default(0)
+  hsnCode     String?
+  /// Value before GST after the order's discount share, in paise.
+  taxablePaise Int            @default(0)
+  gstPaise    Int             @default(0)
 }
 
 model OrderStatusHistory {

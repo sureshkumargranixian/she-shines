@@ -226,7 +226,7 @@ export function CartView() {
   );
 
   return (
-    <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_400px] lg:gap-10">
+    <div className={cn("mt-6 grid items-start gap-6 lg:grid-cols-[1fr_400px] lg:gap-10", cart.active.length > 0 && "pb-24 lg:pb-0")}>
       <div>
         {t.freeShippingRemaining > 0 && cart.active.length > 0 && (
           <div className="mb-4 rounded-2xl bg-mist p-4">
@@ -273,6 +273,18 @@ export function CartView() {
             <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted">
               <ShieldCheck className="size-4 text-success" /> UPI · Cards · Net Banking · Cash on Delivery
             </p>
+          </div>
+          {/* Phones/tablets: checkout stays one tap away while scrolling the bag. */}
+          <div className="glass fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 border-t border-line px-4 py-2.5 md:bottom-0 md:pb-[calc(0.625rem+env(safe-area-inset-bottom))] lg:hidden">
+            <div className="mx-auto flex max-w-2xl items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-lg font-semibold leading-tight">{formatINR(t.total)}</p>
+                {t.productSavings + t.couponDiscount > 0 && <p className="text-xs text-success">You save {formatINR(t.productSavings + t.couponDiscount)}</p>}
+              </div>
+              <Link href="/checkout" aria-disabled={cart.hasIssues} tabIndex={-1} className={cn("btn-gold h-12 px-7", cart.hasIssues && "pointer-events-none opacity-50")}>
+                Checkout
+              </Link>
+            </div>
           </div>
         </aside>
       )}

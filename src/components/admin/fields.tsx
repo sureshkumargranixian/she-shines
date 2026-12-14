@@ -66,6 +66,14 @@ export function FieldInput({ field, value, onChange, folder = "misc" }: { field:
     case "richtext":
       control = <textarea id={id} rows={field.type === "richtext" ? 10 : 3} maxLength={field.max} className="input min-h-[5rem] py-2.5" value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value)} />;
       break;
+    case "percent":
+      control = (
+        <div className="relative">
+          <input id={id} type="number" inputMode="decimal" min={0} max={field.max ?? 100} step={0.01} placeholder={field.help?.startsWith("Empty") ? "Default" : undefined} className="input pr-9" value={value === null || value === undefined ? "" : String(value)} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />
+          <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm text-muted">%</span>
+        </div>
+      );
+      break;
     case "number":
     case "money":
       control = (

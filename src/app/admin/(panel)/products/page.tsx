@@ -1,3 +1,5 @@
+import { resolveGst } from "@/lib/tax";
+import { getSettings } from "@/lib/settings";
 import NextLink from "next/link";
 import type { Prisma } from "@prisma/client";
 import { Plus } from "lucide-react";
@@ -28,6 +30,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const orderBy: Prisma.ProductOrderByWithRelationInput =
     sp.sort === "name" ? { name: "asc" } : sp.sort === "price" ? { price: "asc" } : sp.sort === "stock" ? { stock: "asc" } : sp.sort === "sold" ? { soldCount: "desc" } : { createdAt: "desc" };
 
+  const settings = await getSettings();
   const [rows, total, categories] = await Promise.all([
     db.product.findMany({
       where,
@@ -36,7 +39,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       skip: (page - 1) * PAGE,
       select: {
         id: true, name: true, sku: true, slug: true, price: true, mrp: true, stock: true, status: true, isFeatured: true, isBestSeller: true, isNewArrival: true, isTrending: true, soldCount: true,
-        category: { select: { name: true, parent: { select: { name: true } } } },
+        gstRate: true, hsnCode: true, saleEndsAt: true,
+        category: { select: { name: true, gstRate: true, hsnCode: true, parent: { select: { name: true, gstRate: true, hsnCode: true } } } },
         images: { take: 1, orderBy: { sortOrder: "asc" }, select: { url: true } },
         _count: { select: { variants: true } },
       },
@@ -67,7 +71,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       />
       <ProductFilters categories={categories.map((c) => ({ value: c.id, label: c.parent ? `${c.parent.name} › ${c.name}` : c.name }))} />
       <div className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-white shadow-soft">
-        <ProductsTable rows={JSON.parse(JSON.stringify(rows))} />
+        <ProductsTable rows={JSON.parse(JSON.stringify(rows.map((r) => ({ ...r, gst: resolveGst(r, settings).rate, offer: !!r.saleEndsAt && r.saleEndsAt > new Date() }))))} />
         <Pager page={page} total={total} pageSize={PAGE} href={qs} />
       </div>
     </>

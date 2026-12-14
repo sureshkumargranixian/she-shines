@@ -11,6 +11,7 @@ export type FieldType =
   | "richtext"
   | "number"
   | "money"
+  | "percent"
   | "boolean"
   | "select"
   | "multiselect"
@@ -97,6 +98,7 @@ export const RESOURCES: Resource[] = [
       { name: "name", label: "Name" },
       { name: "_count.children", label: "Subcategories", type: "count" },
       { name: "attributeGroup", label: "Attribute set", type: "badge" },
+      { name: "gstRate", label: "GST %" },
       { name: "featured", label: "Featured", type: "boolean" },
       { name: "active", label: "Visible", type: "boolean" },
     ],
@@ -107,6 +109,8 @@ export const RESOURCES: Resource[] = [
       { name: "image", label: "Category image (square)", type: "image", width: "half" },
       { name: "bannerImage", label: "Banner image (wide, optional)", type: "image", width: "half" },
       { name: "attributeGroup", label: "Product attribute set", type: "select", options: GROUPS, default: "general", width: "half", help: "Controls which extra fields appear on products in this category" },
+      { name: "gstRate", label: "GST rate for this category", type: "percent", max: 40, width: "half", help: "Empty = store default. Products inherit this unless they set their own." },
+      { name: "hsnCode", label: "HSN code", type: "text", max: 8, width: "half", help: "Printed on invoices, e.g. 7117 for imitation jewellery" },
       { name: "featured", label: "Show in featured category cards", type: "boolean", width: "half", default: true },
       { name: "showInNav", label: "Show in navigation", type: "boolean", default: true, width: "half" },
       active,
@@ -138,6 +142,8 @@ export const RESOURCES: Resource[] = [
       { name: "name", label: "Name", type: "text", required: true, max: 60, width: "half" },
       { name: "slug", label: "URL slug", type: "slug", from: "name", width: "half" },
       { name: "attributeGroup", label: "Product attribute set", type: "select", options: GROUPS, default: "general", width: "half" },
+      { name: "gstRate", label: "GST rate", type: "percent", max: 40, width: "half", help: "Empty = use the parent category's rate" },
+      { name: "hsnCode", label: "HSN code", type: "text", max: 8, width: "half", help: "Empty = parent category's" },
       { name: "description", label: "Short description", type: "textarea", max: 300 },
       { name: "image", label: "Image", type: "image", width: "half" },
       active,

@@ -95,7 +95,7 @@ async function customerJourney() {
       const sorted = [...prices].sort((a, b) => a - b);
       expect(JSON.stringify(prices) === JSON.stringify(sorted), `prices not ascending: ${prices.join(",")}`);
     }
-    await page.goto("/c/imitation-jewellery?maxPrice=299");
+    await page.goto("/c/imitation-jewellery?max=299");
     const filtered = await page.locator("[data-price]").evaluateAll((els) => els.map((e) => Number(e.getAttribute("data-price"))));
     expect(filtered.every((p) => p <= 299), `filter leak: ${filtered.join(",")}`);
     await shot(page, "m-category");
@@ -112,6 +112,19 @@ async function customerJourney() {
     await page.getByRole("button", { name: /^check$/i }).click();
     await page.getByText(/deliver|arrives|days/i).first().waitFor();
     await shot(page, "m-product");
+  });
+
+  await step("Genuine urgency: offer countdown and low-stock notes come from real data", async () => {
+    await page.goto("/");
+    // Seeded timed offers show a live countdown on cards; low-stock items show the real count.
+    await page.getByText(/Ends in /).first().waitFor({ timeout: 8000 });
+    await page.getByText(/Only \d+ left/).first().waitFor({ timeout: 8000 });
+    const card = page.locator("article", { has: page.getByText(/Ends in /) }).first();
+    const href = await card.locator("a[href^='/p/']").first().getAttribute("href");
+    await page.goto(href);
+    await page.getByText(/Price goes to/).first().waitFor({ timeout: 8000 });
+    await page.getByText(/Inclusive of all taxes/).first().waitFor();
+    await shot(page, "m-offer-pdp");
   });
 
   await step("Wishlist: save as guest and see it on wishlist page", async () => {
@@ -145,11 +158,9 @@ async function customerJourney() {
     await page.waitForURL(/\/login/);
     await page.locator("#phone").fill(phone);
     await page.getByRole("button", { name: /Send code/i }).click();
+    // Typing the last digit verifies automatically, and checkout skips the name step.
     await page.locator("#otp").fill(otp);
-    await page.getByRole("button", { name: /Verify/i }).click();
-    await page.locator("#name").fill("Test Shopper");
-    await page.getByRole("button", { name: /^Continue$/ }).click();
-    await page.waitForURL(/\/checkout/);
+    await page.waitForURL((u) => u.pathname === "/checkout", { timeout: 15000 });
   });
 
   await step("Guest wishlist merged into account after login", async () => {
@@ -159,16 +170,11 @@ async function customerJourney() {
     await page.getByRole("link", { name: /Wishlist, 1 item/i }).locator("visible=true").first().waitFor();
   });
 
-  await step("Checkout: details → address → delivery → online refused → COD → confirmation", async () => {
+  await step("One-page checkout: address → pay in one tap → confirmation", async () => {
     await page.goto("/checkout");
-    const name = page.locator("#co-name");
-    if (await name.isVisible().catch(() => false)) {
-      await name.fill("Test Shopper");
-      await page.getByRole("button", { name: /^Continue$/ }).first().click();
-    }
     const pin = page.locator("#ad-pincode");
     await pin.waitFor({ timeout: 8000 });
-    const fields = { name: "Test Shopper", phone, pincode: "600040", house: "12B", street: "2nd Avenue", area: "Anna Nagar", city: "Chennai", district: "Chennai" };
+    const fields = { pincode: "600040", phone, fullName: "Test Shopper", house: "12B", street: "2nd Avenue", area: "Anna Nagar", city: "Chennai", district: "Chennai" };
     for (const [k, v] of Object.entries(fields)) {
       const f = page.locator(`#ad-${k}`);
       if (await f.count()) await f.fill(v);
@@ -176,11 +182,12 @@ async function customerJourney() {
     const state = page.locator("#ad-state");
     if ((await state.evaluate((e) => e.tagName)) === "SELECT") await state.selectOption("Tamil Nadu");
     else await state.fill("Tamil Nadu");
-    await page.getByRole("button", { name: /Save & deliver here/i }).click();
-    await page.getByRole("button", { name: /Continue to payment/i }).click();
-    await page.getByText(/Online payments .* being set up|Cash on Delivery/).first().waitFor();
+    // No extra "continue" steps: delivery and payment are on the same page, with a sensible default picked.
+    await page.getByText("Cash on Delivery", { exact: true }).first().waitFor();
+    expect(await page.locator('input[name="ship"]').first().isChecked(), "standard delivery should be preselected");
     // Without Razorpay keys, online methods are disabled in the UI and refused by the API (no fake success).
     expect(await page.locator('input[name="pay"]').first().isDisabled(), "UPI option should be disabled without gateway keys");
+    expect(await page.locator('input[name="pay"]:checked').count() === 1, "a payment method should be preselected");
     const r = await page.request.post("/api/checkout", { data: { name: "Test Shopper", method: "standard", paymentMethod: "UPI", address: { fullName: "Test Shopper", phone, house: "12B", street: "2nd Avenue", area: "Anna Nagar", city: "Chennai", district: "Chennai", state: "Tamil Nadu", pincode: "600040" } } });
     const j = await r.json();
     expect(r.status() === 400 && /isn't available/.test(j.error), `online checkout should be refused, got ${r.status()} ${JSON.stringify(j)}`);
@@ -199,6 +206,8 @@ async function customerJourney() {
     await page.getByText(orderNumber).first().waitFor();
     const inv = await page.request.get(`/account/orders/${orderNumber}/invoice`);
     expect(inv.ok(), `invoice ${inv.status()}`);
+    const html = await inv.text();
+    expect(/Taxable value/.test(html) && /SGST|IGST/.test(html), "invoice should show the GST breakdown");
   });
 
   await step("Customer can cancel a pending order", async () => {
@@ -298,6 +307,27 @@ async function adminJourney() {
     await p.getByText(`E2E Pearl Hair Clip ${stamp}`).first().waitFor();
     await p.locator("main").getByText("₹349", { exact: true }).locator("visible=true").first().waitFor();
     await p.close();
+  });
+
+  await step("Price & GST: inclusive price is split; before-GST price adds GST", async () => {
+    await page.goto(`/admin/products/${productId}`);
+    await page.locator("#gstRate").selectOption("18");
+    await page.locator("#price").fill("1180");
+    await page.getByTestId("price-before-gst").getByText("₹1,000.00").waitFor({ timeout: 5000 });
+    await page.getByTestId("gst-amount").getByText("₹180.00").waitFor();
+    await page.getByRole("radio", { name: "Price before GST" }).click();
+    await page.locator("#base").fill("299");
+    await page.getByText("₹353").first().waitFor();
+    await shot(page, "a-price-gst");
+    await page.reload();
+  });
+
+  await step("Tax & GST and Urgency settings pages load", async () => {
+    for (const g of ["tax", "urgency"]) {
+      const r = await page.goto(`/admin/settings/${g}`);
+      expect(r.ok(), `${g} settings ${r.status()}`);
+    }
+    await page.getByText(/Selling fast/i).first().waitFor();
   });
 
   await step("Edit product price; storefront reflects it", async () => {

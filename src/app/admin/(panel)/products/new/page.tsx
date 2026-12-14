@@ -13,7 +13,7 @@ export default async function NewProduct({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader title="Add product" back={{ href: "/admin/products", label: "Products" }} />
-      <ProductForm initial={{ ...EMPTY_PRODUCT, categoryId: category && data.categories.some((c) => c.id === category) ? category : "" }} {...data} />
+      <ProductForm initial={{ ...EMPTY_PRODUCT, priceIncludesGst: data.tax.newProductsPriceIncludesGst, categoryId: category && data.categories.some((c) => c.id === category) ? category : "" }} {...data} />
     </>
   );
 }

@@ -1,11 +1,27 @@
 import type { Order, OrderItem } from "@prisma/client";
 import { getSettings } from "@/lib/settings";
 import { formatDate, formatINR } from "@/lib/utils";
+import { paise } from "@/lib/tax";
 import { PrintButton } from "./PrintButton";
 
 /** Printable tax invoice — use the browser's "Save as PDF" to download. */
 export async function Invoice({ order }: { order: Order & { items: OrderItem[] } }) {
   const s = await getSettings();
+  const gstin = s.tax.gstin || s.general.gstin;
+  const inter = order.interState;
+  const chargesTotal = order.shippingFee + order.codFee;
+  const chargesTaxable = chargesTotal * 100 - order.chargesGstPaise;
+  // GST summary by rate (what a GST return needs).
+  const byRate = new Map<number, { taxable: number; gst: number }>();
+  for (const i of order.items) {
+    const r = byRate.get(i.gstRate) || { taxable: 0, gst: 0 };
+    byRate.set(i.gstRate, { taxable: r.taxable + i.taxablePaise, gst: r.gst + i.gstPaise });
+  }
+  if (chargesTotal > 0) {
+    const rate = chargesTaxable > 0 ? Math.round((order.chargesGstPaise / chargesTaxable) * 1000) / 10 : 0;
+    const r = byRate.get(rate) || { taxable: 0, gst: 0 };
+    byRate.set(rate, { taxable: r.taxable + chargesTaxable, gst: r.gst + order.chargesGstPaise });
+  }
   return (
     <div className="mx-auto max-w-3xl bg-white p-6 text-[13px] text-ink sm:p-10 print:p-0">
       <div className="mb-6 flex items-center justify-between print:hidden">
@@ -17,10 +33,11 @@ export async function Invoice({ order }: { order: Order & { items: OrderItem[] }
           <p className="font-display text-2xl tracking-[0.2em]">SHE ✦ SHINES</p>
           <p className="mt-2 max-w-xs text-ink-soft">{s.general.address}</p>
           <p className="text-ink-soft">{s.general.supportPhone} · {s.general.supportEmail}</p>
-          {s.general.gstin && <p className="text-ink-soft">GSTIN: {s.general.gstin}</p>}
+          {s.tax.legalName && <p className="text-ink-soft">{s.tax.legalName}</p>}
+          {gstin && <p className="text-ink-soft">GSTIN: {gstin}</p>}
         </div>
         <div className="text-right">
-          <h1 className="font-display text-3xl">Invoice</h1>
+          <h1 className="font-display text-3xl">{gstin ? "Tax invoice" : "Invoice"}</h1>
           <p className="mt-2">Invoice no. <b>INV-{order.orderNumber}</b></p>
           <p>Order {order.orderNumber}</p>
           <p>Date {formatDate(order.placedAt)}</p>
@@ -34,24 +51,73 @@ export async function Invoice({ order }: { order: Order & { items: OrderItem[] }
         <div className="sm:text-right">
           <p className="mb-1 font-medium">Payment</p>
           <p className="text-ink-soft">{order.paymentMethod === "COD" ? "Cash on Delivery" : order.paymentMethod}<br />Status: {order.paymentStatus.replace("_", " ").toLowerCase()}</p>
+          <p className="mt-2 text-ink-soft">Place of supply: {order.shipState}</p>
         </div>
       </div>
-      <table className="mt-6 w-full">
-        <thead><tr className="border-b border-line text-left text-ink-soft"><th className="py-2">Item</th><th className="py-2">SKU</th><th className="py-2 text-right">Qty</th><th className="py-2 text-right">Price</th><th className="py-2 text-right">Amount</th></tr></thead>
-        <tbody>
-          {order.items.map((i) => (
-            <tr key={i.id} className="border-b border-line/60"><td className="py-2">{i.name}{i.variantLabel ? ` (${i.variantLabel})` : ""}</td><td className="py-2">{i.sku}</td><td className="py-2 text-right">{i.quantity}</td><td className="py-2 text-right">{formatINR(i.price)}</td><td className="py-2 text-right">{formatINR(i.total)}</td></tr>
-          ))}
-        </tbody>
-      </table>
-      <dl className="ml-auto mt-4 w-64 space-y-1">
-        <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatINR(order.subtotal)}</dd></div>
-        {order.discount > 0 && <div className="flex justify-between"><dt>Discount ({order.couponCode})</dt><dd>−{formatINR(order.discount)}</dd></div>}
-        <div className="flex justify-between"><dt>Shipping</dt><dd>{formatINR(order.shippingFee)}</dd></div>
-        {order.codFee > 0 && <div className="flex justify-between"><dt>COD fee</dt><dd>{formatINR(order.codFee)}</dd></div>}
-        <div className="flex justify-between border-t border-line pt-1 text-base font-semibold"><dt>Total</dt><dd>{formatINR(order.total)}</dd></div>
-      </dl>
-      <p className="mt-10 text-center text-xs text-muted">Prices are inclusive of applicable taxes. Thank you for shopping with SHE SHINES.</p>
+      <div className="mt-6 overflow-x-auto">
+        <table className="w-full min-w-[560px]">
+          <thead>
+            <tr className="border-b border-line text-left text-ink-soft">
+              <th className="py-2">Item</th>
+              <th className="py-2">HSN</th>
+              <th className="py-2 text-right">Qty</th>
+              <th className="py-2 text-right">Taxable value</th>
+              <th className="py-2 text-right">GST</th>
+              <th className="py-2 text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {order.items.map((i) => (
+              <tr key={i.id} className="border-b border-line/60 align-top">
+                <td className="py-2">{i.name}{i.variantLabel ? ` (${i.variantLabel})` : ""}<span className="block text-xs text-muted">{i.sku} · {formatINR(i.price)} each</span></td>
+                <td className="py-2">{i.hsnCode || "—"}</td>
+                <td className="py-2 text-right">{i.quantity}</td>
+                <td className="py-2 text-right">₹{paise(i.taxablePaise)}</td>
+                <td className="py-2 text-right">₹{paise(i.gstPaise)}<span className="block text-xs text-muted">{i.gstRate}%</span></td>
+                <td className="py-2 text-right">{formatINR(i.total)}</td>
+              </tr>
+            ))}
+            {chargesTotal > 0 && (
+              <tr className="border-b border-line/60">
+                <td className="py-2">Shipping{order.codFee > 0 ? " & COD charges" : ""}</td>
+                <td className="py-2">—</td>
+                <td className="py-2 text-right">1</td>
+                <td className="py-2 text-right">₹{paise(chargesTaxable)}</td>
+                <td className="py-2 text-right">₹{paise(order.chargesGstPaise)}<span className="block text-xs text-muted">{chargesTaxable > 0 ? Math.round((order.chargesGstPaise / chargesTaxable) * 1000) / 10 : 0}%</span></td>
+                <td className="py-2 text-right">{formatINR(chargesTotal)}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-4 flex flex-wrap items-start justify-between gap-6">
+        <div className="min-w-56 flex-1">
+          <p className="mb-1 font-medium">GST summary</p>
+          <table className="w-full max-w-sm text-xs">
+            <thead><tr className="text-left text-ink-soft"><th className="py-1">Rate</th><th className="py-1 text-right">Taxable</th>{inter ? <th className="py-1 text-right">IGST</th> : <><th className="py-1 text-right">CGST</th><th className="py-1 text-right">SGST</th></>}</tr></thead>
+            <tbody>
+              {[...byRate.entries()].sort((a, b) => a[0] - b[0]).map(([rate, v]) => (
+                <tr key={rate} className="border-t border-line/60">
+                  <td className="py-1">{rate}%</td>
+                  <td className="py-1 text-right">₹{paise(v.taxable)}</td>
+                  {inter ? <td className="py-1 text-right">₹{paise(v.gst)}</td> : <><td className="py-1 text-right">₹{paise(Math.floor(v.gst / 2))}</td><td className="py-1 text-right">₹{paise(v.gst - Math.floor(v.gst / 2))}</td></>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-muted">{inter ? "Inter-state supply: IGST." : `Intra-state supply (${s.tax.storeState}): CGST + SGST.`} Discounts reduce the taxable value.</p>
+        </div>
+        <dl className="w-64 space-y-1">
+          <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatINR(order.subtotal)}</dd></div>
+          {order.discount > 0 && <div className="flex justify-between"><dt>Discount ({order.couponCode})</dt><dd>−{formatINR(order.discount)}</dd></div>}
+          <div className="flex justify-between"><dt>Shipping</dt><dd>{formatINR(order.shippingFee)}</dd></div>
+          {order.codFee > 0 && <div className="flex justify-between"><dt>COD fee</dt><dd>{formatINR(order.codFee)}</dd></div>}
+          <div className="flex justify-between border-t border-line pt-1 text-base font-semibold"><dt>Total</dt><dd>{formatINR(order.total)}</dd></div>
+          <div className="flex justify-between text-xs text-ink-soft"><dt>Taxable value</dt><dd>₹{paise(order.taxablePaise)}</dd></div>
+          <div className="flex justify-between text-xs text-ink-soft"><dt>GST included</dt><dd>₹{paise(order.gstPaise)}</dd></div>
+        </dl>
+      </div>
+      <p className="mt-10 text-center text-xs text-muted">All prices include GST. Thank you for shopping with SHE SHINES.</p>
     </div>
   );
 }

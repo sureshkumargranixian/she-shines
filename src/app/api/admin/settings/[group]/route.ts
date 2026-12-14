@@ -25,7 +25,7 @@ export const PUT = handler(async (req: Request, { params }: { params: Promise<{ 
       if (v && !/^https:\/\//.test(String(v))) throw new HttpError(400, `${k[0].toUpperCase() + k.slice(1)} link must start with https://`);
     }
   }
-  for (const f of group.fields) if (f.name in data && data[f.name] === null) data[f.name] = f.type === "number" || f.type === "money" ? 0 : "";
+  for (const f of group.fields) if (f.name in data && data[f.name] === null) data[f.name] = f.type === "number" || f.type === "money" || f.type === "percent" ? 0 : "";
   const current = await db.setting.findUnique({ where: { key: group.key } });
   const value: Prisma.InputJsonObject = { ...((current?.value as object) || {}), ...(data as Prisma.InputJsonObject) };
   await db.setting.upsert({ where: { key: group.key }, create: { key: group.key, value }, update: { value } });

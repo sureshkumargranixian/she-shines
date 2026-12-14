@@ -7,6 +7,8 @@ import { getSettings } from "@/lib/settings";
 import { checkPincode } from "@/lib/delivery";
 import { notifyAdmin, sendEmail, sendSms } from "@/lib/messaging";
 import { formatINR } from "@/lib/utils";
+import { orderGst } from "@/lib/pricing";
+import { isInterState, resolveGst, taxCategorySelect } from "@/lib/tax";
 
 export function newOrderNumber() {
   const d = new Date();
@@ -93,8 +95,22 @@ export async function createOrderFromCart(
         if (r.count !== 1) throw new HttpError(409, `${l.name} just went out of stock`);
       }
     }
-    const products = await tx.product.findMany({ where: { id: { in: view.active.map((l) => l.productId) } }, select: { id: true, sku: true, category: { select: { name: true } } } });
+    const products = await tx.product.findMany({ where: { id: { in: view.active.map((l) => l.productId) } }, select: { id: true, sku: true, gstRate: true, hsnCode: true, category: { select: { name: true, ...taxCategorySelect } } } });
     const variants = await tx.productVariant.findMany({ where: { id: { in: view.active.map((l) => l.variantId!).filter(Boolean) } }, select: { id: true, sku: true } });
+
+    // GST contained in the (inclusive) prices, with the coupon discount shared across lines.
+    const taxOf = view.active.map((l) => {
+      const p = products.find((x) => x.id === l.productId);
+      return p ? resolveGst(p, settings) : { rate: settings.tax.defaultGstRate, hsn: null };
+    });
+    const gst = orderGst(
+      view.active.map((l, i) => ({ total: l.price * l.quantity, rate: taxOf[i].rate })),
+      view.totals.couponDiscount,
+      view.totals.shippingFee + view.totals.codFee,
+      settings.tax.chargesFollowItems
+        ? taxOf[view.active.reduce((best, l, i, arr) => (l.price * l.quantity > arr[best].price * arr[best].quantity ? i : best), 0)].rate
+        : settings.tax.chargesGstRate,
+    );
 
     const created = await tx.order.create({
       data: {
@@ -110,6 +126,10 @@ export async function createOrderFromCart(
         shippingFee: view.totals.shippingFee,
         codFee: view.totals.codFee,
         total: view.totals.total,
+        taxablePaise: gst.taxablePaise,
+        gstPaise: gst.gstPaise,
+        chargesGstPaise: gst.chargesGstPaise,
+        interState: isInterState(input.address.state, settings),
         shipName: input.address.fullName,
         shipPhone: input.address.phone,
         shipHouse: input.address.house,
@@ -123,7 +143,7 @@ export async function createOrderFromCart(
         estimatedDelivery,
         customerNote: input.note || null,
         items: {
-          create: view.active.map((l) => {
+          create: view.active.map((l, i) => {
             const p = products.find((x) => x.id === l.productId);
             const v = variants.find((x) => x.id === l.variantId);
             return {
@@ -138,6 +158,10 @@ export async function createOrderFromCart(
               price: l.price,
               quantity: l.quantity,
               total: l.price * l.quantity,
+              gstRate: taxOf[i].rate,
+              hsnCode: taxOf[i].hsn,
+              taxablePaise: gst.lines[i].taxablePaise,
+              gstPaise: gst.lines[i].gstPaise,
             };
           }),
         },

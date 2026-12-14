@@ -83,3 +83,36 @@ test("empty cart costs nothing", () => {
   const t = computeTotals({ lines: [], shipping, paymentMethod: "COD", method: "express" });
   assert.equal(t.total, 0);
 });
+
+// ───────────── GST ─────────────
+import { baseFromInclusive, inclusiveFromBase, orderGst, splitInclusive } from "../../src/lib/pricing";
+
+test("GST: splits an inclusive price into taxable value and GST", () => {
+  const s = splitInclusive(1180, 18);
+  assert.equal(s.taxable, 1000);
+  assert.equal(s.gst, 180);
+  const j = splitInclusive(309, 3);
+  assert.equal(j.taxable + j.gst, 309);
+  assert.equal(j.taxable, 300);
+});
+
+test("GST: price typed before GST becomes a whole-rupee customer price", () => {
+  assert.equal(inclusiveFromBase(299, 18), 353);
+  assert.equal(inclusiveFromBase(1000, 3), 1030);
+  assert.equal(baseFromInclusive(1180, 18), 1000);
+});
+
+test("GST: order discount lowers taxable value proportionally and totals reconcile to the paisa", () => {
+  const r = orderGst([{ total: 1180, rate: 18 }, { total: 1030, rate: 3 }], 221, 49, 18);
+  const itemsPaise = r.lines.reduce((s, l) => s + l.taxablePaise + l.gstPaise, 0);
+  assert.equal(itemsPaise, (1180 + 1030 - 221) * 100);
+  assert.equal(r.taxablePaise + r.gstPaise, (1180 + 1030 - 221 + 49) * 100);
+  // the 18% line carries more GST than the 3% line
+  assert.ok(r.lines[0].gstPaise > r.lines[1].gstPaise);
+});
+
+test("GST: zero-rated items and no charges", () => {
+  const r = orderGst([{ total: 500, rate: 0 }], 0, 0, 18);
+  assert.equal(r.gstPaise, 0);
+  assert.equal(r.taxablePaise, 50000);
+});

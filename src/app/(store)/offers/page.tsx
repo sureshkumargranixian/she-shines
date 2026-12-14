@@ -1,3 +1,4 @@
+import { OfferCountdown } from "@/components/store/OfferCountdown";
 import type { Metadata } from "next";
 import { Ticket } from "lucide-react";
 import { db } from "@/lib/db";
@@ -32,6 +33,7 @@ export default async function Offers() {
               <div className="min-w-0 flex-1">
                 <h2 className="font-display text-xl leading-tight">{c.title}</h2>
                 {c.description && <p className="mt-1 text-sm text-ink-soft">{c.description}</p>}
+                {c.endsAt && c.endsAt.getTime() - now.getTime() < 7 * 86400000 && <OfferCountdown endsAt={c.endsAt.toISOString()} variant="compact" className="mt-1.5" />}
                 <p className="mt-2 text-xs text-muted">
                   {c.minOrder > 0 && `Min. order ${formatINR(c.minOrder)}. `}
                   {c.maxDiscount ? `Max. discount ${formatINR(c.maxDiscount)}. ` : ""}

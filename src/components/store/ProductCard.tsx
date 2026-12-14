@@ -1,11 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Star } from "lucide-react";
+import { Flame, Star } from "lucide-react";
 import type { ProductCardData } from "@/lib/catalog";
 import { discountPercent, formatINR } from "@/lib/utils";
 import { WishlistButton, QuickAdd } from "./ProductCardActions";
+import { OfferCountdown } from "./OfferCountdown";
+import { getUrgency } from "@/lib/urgency";
 
-export function ProductCard({ p, priority = false, className = "" }: { p: ProductCardData; priority?: boolean; className?: string }) {
+export async function ProductCard({ p, priority = false, className = "" }: { p: ProductCardData; priority?: boolean; className?: string }) {
+  const u = await getUrgency();
   const off = discountPercent(p.mrp, p.price);
   const soldOut = p.variants.length ? false : p.stock <= 0;
   const badge = p.isBestSeller ? "Bestseller" : p.isNewArrival ? "New" : p.isTrending ? "Trending" : null;
@@ -39,7 +42,7 @@ export function ProductCard({ p, priority = false, className = "" }: { p: Produc
           </Link>
         </h3>
         <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
-          <span className="text-[15px] font-semibold">{formatINR(p.price)}</span>
+          <span className="text-[15px] font-semibold" data-price={p.price}>{formatINR(p.price)}</span>
           {off > 0 && (
             <>
               <span className="text-[12.5px] text-muted line-through">{formatINR(p.mrp)}</span>
@@ -47,6 +50,17 @@ export function ProductCard({ p, priority = false, className = "" }: { p: Produc
             </>
           )}
         </div>
+        {/* At most one urgency line per card, from real data: offer timer, then low stock, then recent sales. */}
+        {!soldOut &&
+          (u.offerLive(p.saleEndsAt) ? (
+            <OfferCountdown endsAt={p.saleEndsAt!.toISOString()} variant="compact" className="mt-1" />
+          ) : u.isLowStock(p.stock) ? (
+            <p className="mt-1 text-[12px] font-medium text-rose">Only {p.stock} left</p>
+          ) : u.isSellingFast(p.id) ? (
+            <p className="mt-1 flex items-center gap-1 text-[12px] font-medium text-champagne-deep">
+              <Flame className="size-3.5" /> Selling fast
+            </p>
+          ) : null)}
         {p.ratingCount > 0 && (
           <p className="mt-1 flex items-center gap-1 text-[12px] text-ink-soft">
             <Star className="size-3 fill-champagne text-champagne" /> {p.ratingAvg.toFixed(1)} <span className="text-muted">({p.ratingCount})</span>

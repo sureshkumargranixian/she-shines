@@ -119,3 +119,57 @@ export function computeTotals(input: TotalsInput): Totals {
 export function lineUnitPrice(product: { price: number; mrp: number }, variant?: { price: number | null; mrp: number | null } | null) {
   return { price: variant?.price ?? product.price, mrp: variant?.mrp ?? product.mrp };
 }
+
+// ───────────────────────────── GST ─────────────────────────────
+// Indian retail prices (and MRP) are GST-inclusive. These helpers split an inclusive
+// amount into its taxable value and GST. Paise are used to avoid rounding drift.
+
+export const GST_RATES = [0, 0.25, 3, 5, 12, 18, 28, 40] as const;
+
+/** Splits a GST-inclusive rupee amount: { taxable, gst } in rupees with 2 decimals. */
+export function splitInclusive(amountInclusive: number, rate: number) {
+  const paise = Math.round(amountInclusive * 100);
+  const taxablePaise = Math.round(paise / (1 + rate / 100));
+  return { taxable: taxablePaise / 100, gst: (paise - taxablePaise) / 100, taxablePaise, gstPaise: paise - taxablePaise };
+}
+
+/** Customer price (whole rupees, GST included) for a price typed before GST. */
+export function inclusiveFromBase(base: number, rate: number) {
+  return Math.round(base * (1 + rate / 100));
+}
+
+/** Price before GST for display in admin, 2 decimals. */
+export function baseFromInclusive(inclusive: number, rate: number) {
+  return Math.round((inclusive / (1 + rate / 100)) * 100) / 100;
+}
+
+export type GstLine = { total: number; rate: number }; // total = inclusive line amount in rupees
+
+/**
+ * GST contained in an order. The order discount is shared across lines in proportion
+ * to their value (it lowers each line's taxable value); shipping and COD charges are
+ * taxed at `chargesRate`. Returns paise.
+ */
+export function orderGst(lines: GstLine[], discount: number, charges: number, chargesRate: number) {
+  const grossP = lines.map((l) => Math.round(l.total * 100));
+  const grossSum = grossP.reduce((a, b) => a + b, 0);
+  const discP = Math.min(Math.round(discount * 100), grossSum);
+  let left = discP;
+  const out = lines.map((l, i) => {
+    const share = i === lines.length - 1 ? left : grossSum > 0 ? Math.floor((discP * grossP[i]) / grossSum) : 0;
+    left -= share;
+    const netP = grossP[i] - share;
+    const taxablePaise = Math.round(netP / (1 + l.rate / 100));
+    return { taxablePaise, gstPaise: netP - taxablePaise };
+  });
+  const ch = splitInclusive(charges, chargesRate);
+  const itemsTaxable = out.reduce((s, l) => s + l.taxablePaise, 0);
+  const itemsGst = out.reduce((s, l) => s + l.gstPaise, 0);
+  return {
+    lines: out,
+    chargesTaxablePaise: ch.taxablePaise,
+    chargesGstPaise: ch.gstPaise,
+    taxablePaise: itemsTaxable + ch.taxablePaise,
+    gstPaise: itemsGst + ch.gstPaise,
+  };
+}

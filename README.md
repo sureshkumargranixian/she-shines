@@ -96,8 +96,34 @@ Open **`/admin`**. Sections are grouped in the sidebar, and the "Find a section"
 - **Sales:** orders (search, filter, status, tracking, invoice, refunds, notes, CSV export), returns, payments, customers (block or unblock), bulk enquiries (New → Contacted → Quoted → Converted → Closed), contact messages, reviews.
 - **Catalogue:** products (grouped form, up to 5 photos with drag-to-reorder and main-photo selection, variants, duplicate, bulk publish, CSV/Excel import and export), inventory, categories and subcategories (images, order, SEO, on/off), brands, variants, product attributes.
 - **Website:** Home Page Builder (drag-and-drop sections, show/hide, schedule, per-section content and products, Preview, Save draft, Publish), hero banners (desktop and mobile images, schedule), promo strip, header, navigation menus, footer, pages (rich text, draft/preview/publish), FAQs, social media, SEO.
-- **Marketing:** coupons and offers (percentage, fixed or free shipping; category or product scope; minimum order; maximum discount; usage limits; dates), featured collections, price-based collections, popular searches, wishlist analytics.
-- **Settings:** general, location, delivery zones and PIN codes, shipping and free-shipping threshold, payment methods, return rules, search, notifications, analytics IDs (GA4, Meta Pixel), SEO (Search Console verification), admin users and roles.
+- **Marketing:** **Urgency & Badges**, coupons and offers (percentage, fixed or free shipping; category or product scope; minimum order; maximum discount; usage limits; dates), featured collections, price-based collections, popular searches, wishlist analytics.
+- **Settings:** general, **Tax & GST**, location, delivery zones and PIN codes, shipping and free-shipping threshold, payment methods, return rules, search, notifications, analytics IDs (GA4, Meta Pixel), SEO (Search Console verification), admin users and roles.
+
+### Quick buying (fewer taps)
+
+- **One-page checkout.** Address, delivery speed and payment are on one screen, and nothing needs a "Continue" click. Standard delivery is preselected. Payment is preselected too: the customer's last-used method (marked "Last used"), otherwise the first one available. A saved address shows as one card with a "Change" link. A new address saves itself when the order is placed. Typing the PIN fills city, district and state (from India Post's public PIN API when the server can reach it).
+- **Login:** the code is checked as soon as the last digit is typed. Coming from checkout, the name step is skipped; the name is taken from the address.
+- **Phones and tablets:** a sticky bar on the product page (price, add to bag, Buy now) and on the bag and checkout pages (total and the pay button). "Add to bag" shows a toast with a direct "Checkout" link. On desktop the pay button sits under the order summary.
+- **Fewest taps for a returning customer:** product → Buy now → Place order.
+
+### Prices and GST
+
+- **Where to set them:** Admin → Products → Price & GST. Choose **Price includes GST** to type the price the customer pays, or **Price before GST** to type the base price. The site then works out the customer price (rounded to the rupee). Either way a breakdown shows the price before GST, the GST amount, the customer price and the CGST + SGST or IGST split. MRP always includes GST.
+- **Rate:** each product can set its own GST rate and HSN code, or inherit them from its category (Admin → Categories), or from the store default (Admin → Settings → Tax & GST).
+- **Starter rates:** jewellery 3% (HSN 7117), footwear 5% (6402), bags and wallets 18% (4202), watches 18% (9102), makeup 18% (3304), gifts 18%. **Confirm every rate and HSN code with your accountant** before launch; rates depend on the exact item and its price.
+- **Orders:** each order stores the taxable value and GST per line. A coupon discount is shared across items in proportion to their value. Shipping and COD fees are taxed at the main item's rate by default; you can set a fixed rate in Tax & GST.
+- **Invoices:** with a GSTIN set, the invoice becomes a **Tax invoice** with HSN, taxable value, GST per line and a CGST/SGST or IGST summary. Same-state delivery uses CGST + SGST; other states use IGST.
+- **Reports:** Reports → GST summary (by rate and supply type). Product exports include the GST rate, HSN, price before GST and GST amount.
+
+### Urgency badges (always real data)
+
+Every message comes from live data, and each one can be switched off or tuned in Admin → Marketing → Urgency & Badges:
+
+- **"Only N left" / "Hurry — only N left"** appears when real stock is at or below your threshold (default 5).
+- **"Selling fast — N sold in the last 7 days"** appears only when real orders in that window (excluding pending and cancelled ones) reach your minimum (default 5).
+- **"Offer ends in" countdown.** Turn on *Limited-time offer* on a product and set an end time and an after-offer price. When the timer ends, the price changes automatically on the site and in carts, so an expired offer price is never charged. Coupons ending within 7 days also show a countdown on the Offers page.
+
+None of these can be faked from admin. You can't type a stock number or a sold count for display, which keeps the store within consumer-protection rules on misleading urgency.
 
 Before launch, `npm run db:clear-demo` removes the demo orders, reviews, customers and enquiries but keeps the catalogue and content for you to edit.
 
@@ -166,12 +192,12 @@ The end-to-end suite makes four admin login attempts. Admin login allows 10 atte
 **Results, last run (production build, freshly seeded database):**
 
 - Type check: clean. Production build: succeeds.
-- Unit tests: **23 / 23 passed.**
-  - Pricing: discount %, coupon rules (minimum, cap, scope, first order, free shipping), free-shipping threshold, COD fee, express delivery.
+- Unit tests: **27 / 27 passed.**
+  - Pricing: discount %, coupon rules (minimum, cap, scope, first order, free shipping), free-shipping threshold, COD fee, express delivery, GST split of inclusive prices, before-GST to customer price, order GST with coupon sharing that reconciles to the paisa.
   - Security: Razorpay payment signature and webhook verification; dev OTP is impossible in production; image type sniffing; HTML sanitising (script, event handler and `javascript:` removal); safe links; phone normalising; CSV formula-injection guard; role permissions; product validation.
-- End-to-end: **36 / 36 passed.**
-  - Customer, on a phone: home → search (live suggestions and no-results help) → category filter and sort → product (SKU, PIN delivery check) → guest wishlist → add to bag → cart persists after reload → coupon → login with OTP → guest wishlist merged into the account → checkout (details, address, delivery speed) → online payment correctly refused without keys → Cash on Delivery → confirmation → My Orders and invoice → cancel order. No console errors.
-  - Admin, on desktop: login form → wrong password rejected → create category → add product with uploaded photo → publish → live on the store → edit price → store updated → update stock → order status, tracking and invoice → home builder → report CSV export → clean-up. No console errors.
+- End-to-end: **39 / 39 passed.**
+  - Customer, on a phone: home → search (live suggestions and no-results help) → category filter and sort → product (SKU, PIN delivery check) → offer countdown, low-stock note and GST line on real seeded data → guest wishlist → add to bag → cart persists after reload → coupon → login with OTP (auto-verified, straight back to checkout) → guest wishlist merged into the account → one-page checkout (delivery and payment preselected) → online payment correctly refused without keys → Cash on Delivery → confirmation → My Orders and GST invoice → cancel order. No console errors.
+  - Admin, on desktop: login form → wrong password rejected → create category → add product with uploaded photo → publish → live on the store → GST breakdown in both price modes → Tax & GST and Urgency settings pages → edit price → store updated → update stock → order status, tracking and invoice → home builder → report CSV export → clean-up. No console errors.
   - Security: anonymous admin API refused (401); cross-site POST blocked (403); Editor refused on orders; Support refused on catalogue edits; a fake image upload rejected.
   - Layout: no sideways scrolling at 390, 768, 1280 and 1440 px; admin usable on a phone.
 
@@ -194,7 +220,8 @@ Bugs found and fixed during testing:
 - [ ] Change all four demo admin passwords, or delete those users and create real ones
 - [ ] Replace demo products, photos, banners and reviews with your own (all in /admin)
 - [ ] Edit About, Contact, Shipping, Returns, Privacy and Terms pages (Admin → Pages). The demo text is a starting point, not legal advice.
-- [ ] Store name, address, GSTIN, phone, email and WhatsApp in Admin → Settings → General (they appear on invoices)
+- [ ] GSTIN, legal name, store state and every category's GST rate and HSN code checked with your accountant (Admin → Settings → Tax & GST, Admin → Categories)
+- [ ] Store name, address, phone, email and WhatsApp in Admin → Settings → General (they appear on invoices)
 - [ ] Delivery zones and PIN codes, shipping fees and free-shipping threshold checked
 - [ ] SMS provider keys set and a real OTP tested on your own phone
 - [ ] Razorpay live keys and webhook set, then a ₹1 test payment and a refund made
@@ -210,5 +237,5 @@ Bugs found and fixed during testing:
 - **Palette:** white `#ffffff`, charcoal ink `#231c20`, champagne gold `#c6a36a` (deep `#8c6a35` for text, `#a8742a` for chart marks), blush `#f7e1e1`, rose accent `#b5485d` and mist grey `#f6f4f2`.
 - **Type:** Bodoni Moda for display and Jost for interface text. Rounded pill buttons, soft shadows, glass header, one reveal animation per view, and `prefers-reduced-motion` respected.
 - **Mobile first:** sticky search header, bottom tab bar (Home, Categories, Wishlist, Bag, Account), two-up product grids and a slide-in filter panel.
-- **Design references:** Zara, H&M, Nykaa, Myntra and Ajio were studied for patterns only (discovery rails, slide-in filters, stepper checkout). No branding or layouts were copied.
+- **Design references:** Zara, H&M, Nykaa, Myntra and Ajio were studied for patterns only (discovery rails, slide-in filters, one-page checkout). No branding or layouts were copied.
 - **Design skills:** the design work used the Claude Code skills available in this environment, *frontend-design* and *dataviz* (chart colours checked with its palette validator). No third-party GitHub skill was installed. Skill marketplaces could not be verified from this sandbox, and the brief says not to install unverified repositories.

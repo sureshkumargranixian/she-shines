@@ -1,6 +1,7 @@
 /* eslint-disable no-console */
 import { PrismaClient, type OrderStatus, type PaymentMethod } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { orderGst } from "../src/lib/pricing";
 
 const db = new PrismaClient();
 const img = (k: string) => `/images/demo/${k}.webp`;
@@ -67,6 +68,18 @@ const ATTRIBUTES: Record<string, { key: string; label: string; type: string; opt
   ],
   general: [],
 };
+
+/** Starter GST rates / HSN by category group — the owner should confirm these with their accountant. */
+const GST: Record<string, { rate: number; hsn: string | null }> = {
+  jewellery: { rate: 3, hsn: "7117" },
+  footwear: { rate: 5, hsn: "6402" },
+  bags: { rate: 18, hsn: "4202" },
+  wallets: { rate: 18, hsn: "4202" },
+  watches: { rate: 18, hsn: "9102" },
+  gifts: { rate: 18, hsn: null },
+  makeup: { rate: 18, hsn: "3304" },
+};
+const gstFor = (group: string) => GST[group] ?? { rate: 18, hsn: null };
 
 const BRANDS = ["SHE SHINES Signature", "Aurelia", "Kaveri Crafts", "Mira Studio", "Petal & Co", "Luxe Lane", "Tempo", "Glow Theory", "Wrapsody"];
 
@@ -205,11 +218,11 @@ async function main() {
   const catIds: Record<string, string> = {};
   const subIds: Record<string, string> = {};
   const productIds: Record<string, string[]> = {};
-  const allProducts: { id: string; price: number; mrp: number; name: string; sku: string; image: string; cat: string }[] = [];
+  const allProducts: { id: string; price: number; mrp: number; name: string; sku: string; image: string; cat: string; rate: number; hsn: string | null }[] = [];
   let skuN = 1001;
   for (const [ci, c] of CATEGORIES.entries()) {
     const cat = await db.category.create({
-      data: { name: c.name, slug: slugify(c.name), description: c.description, image: img(c.image), bannerImage: c.banner ? img(c.banner) : null, attributeGroup: c.group, sortOrder: ci, featured: true, seoTitle: `${c.name} for Women — Shop Online`, seoDescription: `${c.description} Shop ${c.name.toLowerCase()} online at SHE SHINES with COD and fast delivery across Tamil Nadu.` },
+      data: { name: c.name, slug: slugify(c.name), description: c.description, image: img(c.image), bannerImage: c.banner ? img(c.banner) : null, attributeGroup: c.group, gstRate: gstFor(c.group).rate, hsnCode: gstFor(c.group).hsn, sortOrder: ci, featured: true, seoTitle: `${c.name} for Women — Shop Online`, seoDescription: `${c.description} Shop ${c.name.toLowerCase()} online at SHE SHINES with COD and fast delivery across Tamil Nadu.` },
     });
     catIds[c.name] = cat.id;
     productIds[c.name] = [];
@@ -267,13 +280,22 @@ async function main() {
         },
       });
       productIds[c.name].push(prod.id);
-      allProducts.push({ id: prod.id, price: p.price, mrp: p.mrp, name: p.name, sku, image: img(p.images[0]), cat: c.name });
+      allProducts.push({ id: prod.id, price: p.price, mrp: p.mrp, name: p.name, sku, image: img(p.images[0]), cat: c.name, rate: gstFor(c.group).rate, hsn: gstFor(c.group).hsn });
     }
   }
   // Fix variant stock totals
   for (const p of await db.product.findMany({ include: { variants: true } })) {
     if (p.variants.length) await db.product.update({ where: { id: p.id }, data: { stock: p.variants.reduce((s, v) => s + v.stock, 0) } });
   }
+  // Limited-time offers: the price returns to priceAfterSale automatically when the timer ends.
+  const simple = await db.product.findMany({ where: { variants: { none: {} } }, orderBy: { sku: "asc" }, select: { id: true, price: true, mrp: true } });
+  for (const [k, p] of simple.filter((_, i) => i % 9 === 4).slice(0, 5).entries()) {
+    const after = Math.min(p.mrp, Math.round((p.price + (p.mrp - p.price) * 0.5) / 10) * 10 - 1);
+    if (after > p.price) await db.product.update({ where: { id: p.id }, data: { saleEndsAt: new Date(Date.now() + (k + 1) * 26 * 3600000), priceAfterSale: after } });
+  }
+  // A few genuinely low-stock items (stock is real; the badge reads it).
+  for (const p of simple.filter((_, i) => i % 7 === 3).slice(0, 4)) await db.product.update({ where: { id: p.id }, data: { stock: 2 + (p.price % 3) } });
+
   // Frequently bought together: neighbours in other categories
   for (const p of allProducts) {
     const others = allProducts.filter((o) => o.cat !== p.cat);
@@ -425,22 +447,27 @@ async function main() {
   }
   const statuses: OrderStatus[] = ["DELIVERED", "DELIVERED", "DELIVERED", "DELIVERED", "SHIPPED", "CONFIRMED", "PROCESSING", "PENDING", "CANCELLED", "OUT_FOR_DELIVERY"];
   const methods: PaymentMethod[] = ["UPI", "UPI", "COD", "CARD", "COD", "NETBANKING"];
+  // A few genuinely popular products this week, so "Selling fast" shows on real (demo) sales data.
+  const hot = allProducts.filter((_, i) => i % 11 === 2).slice(0, 4);
   for (let i = 0; i < 70; i++) {
     const c = pick(customers);
     const a = c.addresses[0];
-    const daysAgo = Math.floor(rand() * 90);
+    const isHot = i < 24;
+    const daysAgo = isHot ? Math.floor(rand() * 6) : Math.floor(rand() * 90);
     const placedAt = new Date(Date.now() - daysAgo * 86400000 - Math.floor(rand() * 36000000));
     let status = pick(statuses);
     if (daysAgo < 2 && status === "DELIVERED") status = "CONFIRMED";
     if (daysAgo > 10 && ["PENDING", "CONFIRMED", "PROCESSING", "OUT_FOR_DELIVERY"].includes(status)) status = "DELIVERED";
     const method = pick(methods);
-    const lines = Array.from({ length: 1 + Math.floor(rand() * 3) }, () => pick(allProducts)).filter((v, idx, arr) => arr.findIndex((x) => x.id === v.id) === idx);
-    const items = lines.map((p) => ({ productId: p.id, name: p.name, sku: p.sku, image: p.image, categoryName: p.cat, mrp: p.mrp, price: p.price, quantity: 1 + (rand() > 0.8 ? 1 : 0) }));
+    const lines = [...(isHot ? [hot[i % hot.length]] : []), ...Array.from({ length: (isHot ? 0 : 1) + Math.floor(rand() * 2) }, () => pick(allProducts))].filter((v, idx, arr) => arr.findIndex((x) => x.id === v.id) === idx);
+    const items = lines.map((p) => ({ productId: p.id, name: p.name, sku: p.sku, image: p.image, categoryName: p.cat, mrp: p.mrp, price: p.price, quantity: 1 + (rand() > 0.8 ? 1 : 0), gstRate: p.rate, hsnCode: p.hsn }));
     const subtotal = items.reduce((s, x) => s + x.price * x.quantity, 0);
     const mrpTotal = items.reduce((s, x) => s + x.mrp * x.quantity, 0);
     const shippingFee = subtotal >= 499 ? 0 : 49;
     const codFee = method === "COD" ? 29 : 0;
     const total = subtotal + shippingFee + codFee;
+    const main = items.reduce((b, x) => (x.price * x.quantity > b.price * b.quantity ? x : b), items[0]);
+    const gst = orderGst(items.map((x) => ({ total: x.price * x.quantity, rate: x.gstRate })), 0, shippingFee + codFee, main.gstRate);
     const paid = method !== "COD" ? (status === "PENDING" ? "PENDING" : "PAID") : status === "DELIVERED" ? "PAID" : "COD_PENDING";
     await db.order.create({
       data: {
@@ -450,6 +477,7 @@ async function main() {
         paymentMethod: method,
         paymentStatus: status === "CANCELLED" && method !== "COD" ? "REFUNDED" : (paid as "PAID"),
         subtotal, mrpTotal, shippingFee, codFee, total,
+        taxablePaise: gst.taxablePaise, gstPaise: gst.gstPaise, chargesGstPaise: gst.chargesGstPaise, interState: a.state !== "Tamil Nadu",
         shipName: a.fullName, shipPhone: a.phone, shipHouse: a.house, shipStreet: a.street, shipArea: a.area, shipCity: a.city, shipDistrict: a.district, shipState: a.state, shipPincode: a.pincode,
         courier: ["SHIPPED", "DELIVERED", "OUT_FOR_DELIVERY"].includes(status) ? "Delhivery" : null,
         trackingNumber: ["SHIPPED", "DELIVERED", "OUT_FOR_DELIVERY"].includes(status) ? `DLV${100000 + i}` : null,
@@ -457,7 +485,7 @@ async function main() {
         isDemo: true,
         stockRestored: status === "CANCELLED",
         placedAt,
-        items: { create: items.map((x) => ({ ...x, total: x.price * x.quantity })) },
+        items: { create: items.map((x, k) => ({ ...x, total: x.price * x.quantity, taxablePaise: gst.lines[k].taxablePaise, gstPaise: gst.lines[k].gstPaise })) },
         history: { create: [{ status: "CONFIRMED", note: "Demo order", by: "seed", createdAt: placedAt }, ...(status !== "CONFIRMED" ? [{ status, by: "seed", createdAt: new Date(placedAt.getTime() + 86400000) }] : [])] },
         payments: { create: { provider: method === "COD" ? "cod" : "razorpay", amount: total, status: paid as "PAID", method: method.toLowerCase() } },
       },

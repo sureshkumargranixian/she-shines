@@ -1,4 +1,5 @@
 "use client";
+import { splitInclusive } from "@/lib/pricing";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
@@ -11,6 +12,7 @@ type Row = {
   id: string; name: string; sku: string; slug: string; price: number; mrp: number; stock: number; status: string; soldCount: number;
   isFeatured: boolean; isBestSeller: boolean; isNewArrival: boolean; isTrending: boolean;
   category: { name: string; parent: { name: string } | null }; images: { url: string }[]; _count: { variants: number };
+  gst: number; offer: boolean;
 };
 
 export function ProductFilters({ categories }: { categories: { value: string; label: string }[] }) {
@@ -171,6 +173,10 @@ export function ProductsTable({ rows }: { rows: Row[] }) {
                   <td className="px-4 py-3 text-right tabular-nums">
                     {formatINR(r.price)}
                     {off > 0 && <span className="block text-xs text-muted line-through">{formatINR(r.mrp)}</span>}
+                    <span className="block text-[11px] text-muted" title={`Before GST ₹${splitInclusive(r.price, r.gst).taxable.toFixed(2)}`}>
+                      {formatINR(Math.round(splitInclusive(r.price, r.gst).taxable))} + {r.gst}% GST
+                    </span>
+                    {r.offer && <span className="mt-0.5 inline-block rounded-full bg-blush px-1.5 text-[10px] text-rose">Timed offer</span>}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     <span className={cn(r.stock === 0 ? "text-danger" : r.stock <= 5 ? "text-amber-700" : "")}>{r.stock}</span>

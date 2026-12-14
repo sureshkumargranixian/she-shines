@@ -84,7 +84,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         const r = await api<{ cartCount: number }>("/api/cart", { method: "POST", json: { productId, variantId: variantId || null, quantity } });
         setCartCount(r.cartCount);
-        if (!opts?.silent) toast("Added to your bag", "success", { label: "View bag", href: "/cart" });
+        if (!opts?.silent) toast("Added to your bag", "success", { label: "Checkout", href: "/checkout" });
         return true;
       } catch (e) {
         toast((e as Error).message, "error");

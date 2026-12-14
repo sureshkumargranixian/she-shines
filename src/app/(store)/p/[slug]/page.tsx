@@ -5,6 +5,10 @@ import { BadgeCheck, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import { db } from "@/lib/db";
 import { activeProduct, getProductsForRail } from "@/lib/catalog";
 import { getSettings } from "@/lib/settings";
+import { expireSales } from "@/lib/offers";
+import { getUrgency } from "@/lib/urgency";
+import { resolveGst } from "@/lib/tax";
+import { splitInclusive } from "@/lib/pricing";
 import { cleanHtml, plainText } from "@/lib/sanitize";
 import { env } from "@/lib/env";
 import { formatDate } from "@/lib/utils";
@@ -20,6 +24,7 @@ import { ReviewForm, Stars } from "@/components/store/Reviews";
 type Props = { params: Promise<{ slug: string }> };
 
 async function getProduct(slug: string) {
+  await expireSales();
   return db.product.findFirst({
     where: { slug, ...activeProduct },
     include: {
@@ -48,6 +53,9 @@ export default async function ProductPage({ params }: Props) {
   const p = await getProduct((await params).slug);
   if (!p) notFound();
   const settings = await getSettings();
+  const urgency = await getUrgency();
+  const gst = resolveGst(p, settings);
+  const recentSold = urgency.recentSold(p.id);
   const defs = await db.attributeDefinition.findMany({ where: { group: p.category.attributeGroup }, orderBy: { sortOrder: "asc" } });
   const attrs = (p.attributes || {}) as Record<string, unknown>;
 
@@ -145,7 +153,17 @@ export default async function ProductPage({ params }: Props) {
             </div>
             {p.shortDescription && <p className="mt-4 text-ink-soft">{p.shortDescription}</p>}
             <div className="mt-6">
-              <BuyBox product={{ id: p.id, name: p.name, price: p.price, mrp: p.mrp, stock: p.stock, codAvailable: p.codAvailable }} variants={variants} freeShipping={settings.shipping.freeShippingThreshold} />
+              <BuyBox
+                product={{ id: p.id, name: p.name, price: p.price, mrp: p.mrp, stock: p.stock, codAvailable: p.codAvailable }}
+                variants={variants}
+                freeShipping={settings.shipping.freeShippingThreshold}
+                gstRate={settings.tax.showGstOnProductPage ? gst.rate : null}
+                urgency={{
+                  lowStockAt: urgency.settings.showLowStock ? urgency.settings.lowStockAt : 0,
+                  offer: urgency.offerLive(p.saleEndsAt) ? { endsAt: p.saleEndsAt!.toISOString(), afterPrice: p.priceAfterSale } : null,
+                  sellingFast: urgency.isSellingFast(p.id) ? (urgency.settings.showRecentSales ? { sold: recentSold, days: urgency.settings.sellingFastDays } : { sold: 0, days: 0 }) : null,
+                }}
+              />
             </div>
             <ul className="mt-6 grid grid-cols-3 gap-2 text-center text-[12px] text-ink-soft">
               <li className="rounded-2xl border border-line p-3">

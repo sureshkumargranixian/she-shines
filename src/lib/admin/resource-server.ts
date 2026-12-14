@@ -37,6 +37,10 @@ function fieldSchema(f: Field): z.ZodTypeAny | null {
       return z.string().regex(/^#[0-9a-fA-F]{3,8}$/, "Colour must be a hex value like #231C20").optional().nullable();
     case "image":
       return f.required ? safeUrl.refine((v) => v.length > 0, `${f.label} is required`) : safeUrl.optional().nullable();
+    case "percent": {
+      const n = z.coerce.number().min(0, `${f.label} can't be negative`).max(f.max ?? 100, `${f.label} can't exceed ${f.max ?? 100}%`);
+      return f.required ? n : z.union([n, z.null(), z.literal("")]).optional();
+    }
     case "number":
     case "money": {
       const n = z.coerce.number().int("Whole numbers only").min(f.min ?? 0, `${f.label} can't be negative`).max(10_000_000);
@@ -86,6 +90,7 @@ export async function buildData(res: Resource, input: Record<string, unknown>, m
     switch (f.type) {
       case "number":
       case "money":
+      case "percent":
         v = v === "" || v === null || v === undefined ? null : Number(v);
         break;
       case "datetime":

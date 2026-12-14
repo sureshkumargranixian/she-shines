@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { Loader2, MapPin, Minus, Plus, ShoppingBag, Truck, Zap } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Flame, Loader2, MapPin, Minus, Plus, ShoppingBag, Truck, Zap } from "lucide-react";
+import { OfferCountdown } from "./OfferCountdown";
+import { splitInclusive } from "@/lib/pricing";
 import { api, useStore } from "./StoreProvider";
 import { WishlistButton } from "./ProductCardActions";
 import { readLocation } from "./LocationBar";
@@ -11,7 +13,9 @@ import { track } from "@/lib/track";
 
 type Variant = { id: string; label: string; stock: number; price: number; mrp: number; kind: "size" | "shade" | "color" };
 
-export function BuyBox({ product, variants, freeShipping }: { product: { id: string; name: string; price: number; mrp: number; stock: number; codAvailable: boolean }; variants: Variant[]; freeShipping: number }) {
+type Urgency = { lowStockAt: number; offer: { endsAt: string; afterPrice: number | null } | null; sellingFast: { sold: number; days: number } | null };
+
+export function BuyBox({ product, variants, freeShipping, gstRate = null, urgency = { lowStockAt: 5, offer: null, sellingFast: null } }: { product: { id: string; name: string; price: number; mrp: number; stock: number; codAvailable: boolean }; variants: Variant[]; freeShipping: number; gstRate?: number | null; urgency?: Urgency }) {
   const router = useRouter();
   const { addToCart, toast } = useStore();
   const [variantId, setVariantId] = useState<string | null>(variants.length === 1 ? variants[0].id : null);
@@ -21,6 +25,17 @@ export function BuyBox({ product, variants, freeShipping }: { product: { id: str
   const [pinResult, setPinResult] = useState<{ ok: boolean; text: string; cod?: boolean } | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
   const [needVariant, setNeedVariant] = useState(false);
+  const buttonsRef = useRef<HTMLDivElement>(null);
+  const [showBar, setShowBar] = useState(false);
+
+  // Phones/tablets: once the main buttons scroll away, a slim bar keeps "Add to bag" and "Buy now" one tap away.
+  useEffect(() => {
+    const el = buttonsRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setShowBar(!e.isIntersecting && e.boundingClientRect.top < 0), { threshold: 0 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   const v = variants.find((x) => x.id === variantId);
   const price = v?.price ?? product.price;
@@ -76,7 +91,15 @@ export function BuyBox({ product, variants, freeShipping }: { product: { id: str
           </>
         )}
       </div>
-      <p className="mt-1 text-xs text-muted">Inclusive of all taxes</p>
+      <p className="mt-1 text-xs text-muted">
+        Inclusive of all taxes{gstRate ? ` · GST ${gstRate}% (${formatINR(Math.round(splitInclusive(price, gstRate).gst))} incl.)` : ""}
+      </p>
+      {urgency.offer && <OfferCountdown endsAt={urgency.offer.endsAt} afterPrice={urgency.offer.afterPrice && urgency.offer.afterPrice > price ? formatINR(urgency.offer.afterPrice) : null} className="mt-4" />}
+      {urgency.sellingFast && !soldOut && (
+        <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-champagne-light/60 px-3 py-1.5 text-[13px] font-medium text-champagne-deep">
+          <Flame className="size-4" /> Selling fast{urgency.sellingFast.sold > 0 ? ` — ${urgency.sellingFast.sold} sold in the last ${urgency.sellingFast.days} days` : ""}
+        </p>
+      )}
 
       {variants.length > 0 && (
         <fieldset className="mt-6">
@@ -122,10 +145,10 @@ export function BuyBox({ product, variants, freeShipping }: { product: { id: str
             <Plus className="size-4" />
           </button>
         </div>
-        <p className={cn("text-sm", soldOut ? "text-danger" : stock <= 5 ? "text-rose" : "text-success")}>{soldOut ? "Out of stock" : stock <= 5 ? `Only ${stock} left` : "In stock"}</p>
+        <p className={cn("text-sm", soldOut ? "text-danger" : stock <= urgency.lowStockAt ? "font-medium text-rose" : "text-success")}>{soldOut ? "Out of stock" : stock <= urgency.lowStockAt ? `Hurry — only ${stock} left` : "In stock"}</p>
       </div>
 
-      <div className="mt-5 flex gap-3">
+      <div ref={buttonsRef} className="mt-5 flex gap-3">
         <button onClick={() => add(false)} disabled={soldOut || busy !== null} className="btn-outline h-14 flex-1 border-ink text-[15px]" data-testid="add-to-cart">
           {busy === "add" ? <Loader2 className="size-5 animate-spin" /> : <ShoppingBag className="size-5" />} Add to bag
         </button>
@@ -134,6 +157,27 @@ export function BuyBox({ product, variants, freeShipping }: { product: { id: str
       <button onClick={() => add(true)} disabled={soldOut || busy !== null} className="btn-gold mt-3 h-14 w-full text-[15px]" data-testid="buy-now">
         {busy === "buy" ? <Loader2 className="size-5 animate-spin" /> : <Zap className="size-5" />} Buy now
       </button>
+
+      <div
+        aria-hidden={!showBar}
+        className={cn(
+          "glass fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 border-t border-line px-4 py-2.5 transition-transform duration-300 md:bottom-0 md:pb-[calc(0.625rem+env(safe-area-inset-bottom))] lg:hidden",
+          showBar ? "translate-y-0" : "pointer-events-none translate-y-[150%]",
+        )}
+      >
+        <div className="mx-auto flex max-w-2xl items-center gap-2.5">
+          <div className="min-w-0 flex-1">
+            <p className="text-lg font-semibold leading-tight">{formatINR(price)}</p>
+            {off > 0 && <p className="text-xs text-muted"><span className="line-through">{formatINR(mrp)}</span> <span className="text-rose">{off}% off</span></p>}
+          </div>
+          <button tabIndex={showBar ? 0 : -1} onClick={() => add(false)} disabled={soldOut || busy !== null} aria-label="Add to bag" className="btn-outline h-12 border-ink px-4">
+            {busy === "add" ? <Loader2 className="size-5 animate-spin" /> : <ShoppingBag className="size-5" />}
+          </button>
+          <button tabIndex={showBar ? 0 : -1} onClick={() => add(true)} disabled={soldOut || busy !== null} className="btn-gold h-12 px-6">
+            {busy === "buy" ? <Loader2 className="size-5 animate-spin" /> : <Zap className="size-4" />} Buy now
+          </button>
+        </div>
+      </div>
 
       <div className="mt-7 rounded-2xl bg-mist p-4">
         <p className="mb-2.5 flex items-center gap-2 text-sm font-medium">
