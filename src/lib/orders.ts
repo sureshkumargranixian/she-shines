@@ -1,4 +1,5 @@
 import type { BillingInput } from "@/lib/validators";
+import { assignInvoiceNumber } from "@/lib/invoices";
 import { randomInt } from "node:crypto";
 import type { Customer, OrderStatus, PaymentMethod, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -214,6 +215,8 @@ export async function createOrderFromCart(
 export async function onOrderConfirmed(orderId: string) {
   const order = await db.order.findUnique({ where: { id: orderId }, include: { items: true, customer: true } });
   if (!order) return;
+  // A confirmed sale gets the next GST invoice number now (COD on placing, online on payment).
+  await assignInvoiceNumber(order.id).catch((e) => console.error("Invoice number", e));
   // Sold counters
   for (const item of order.items) {
     if (item.productId) await db.product.update({ where: { id: item.productId }, data: { soldCount: { increment: item.quantity } } }).catch(() => {});

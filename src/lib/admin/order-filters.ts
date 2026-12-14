@@ -12,6 +12,7 @@ export function orderWhere(sp: Record<string, string | undefined>): Prisma.Order
     const q = sp.q.trim();
     where.OR = [
       { orderNumber: { contains: q, mode: "insensitive" } },
+      { invoiceNumber: { contains: q, mode: "insensitive" } },
       { shipName: { contains: q, mode: "insensitive" } },
       { shipPhone: { contains: q.replace(/\D/g, "") || q } },
       { trackingNumber: { contains: q, mode: "insensitive" } },

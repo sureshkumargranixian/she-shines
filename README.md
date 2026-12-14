@@ -122,6 +122,15 @@ Open **`/admin`**. Sections are grouped in the sidebar, and the "Find a section"
 - **Invoices** show Seller, Bill to (with the customer's GSTIN), Ship to and Place of supply with the state code. Admin order pages show the billing details, and the order CSV export includes the customer GSTIN.
 - **Validation everywhere you type:** checkout, address book, profile, contact, bulk enquiry, Company & Billing and the general settings' phone and email fields. Errors show as soon as a field is left, and placing or saving jumps to the first problem. The server checks the same rules (`src/lib/india.ts`), so they can't be skipped. The rules cover Indian mobiles (10 digits, starting 6–9; +91 and spaces removed), PIN codes, names, email, website, landlines with STD code and GSTIN.
 
+### Invoice numbers and PDF invoices
+
+- **Numbering:** every confirmed sale gets the next number: COD orders when placed, online orders when the payment arrives. Unpaid orders never use a number. The default format is `SS/26-27/00001`. Numbers are unique and consecutive within each series, and a series restarts at 1 every 1 April when the financial year is part of the number. A database lock makes sure two orders confirmed at the same moment can't share a number.
+- **Admin → Company & Billing → Invoice numbering:** prefix (up to 6 letters or digits), financial year as `26-27`, `2026-27` or none, separator `/` or `-`, and 3–8 digits. A live preview shows the next number and counts its characters against GST's 16-character limit. *Next number* lets you continue from an older billing system; it can only move forward. Changing the prefix or year format starts a new series and leaves issued numbers unchanged.
+- **PDF:** "Download invoice" on the customer's order page, "Download PDF" on the invoice page, and "PDF" on the admin order page. The file is an A4 tax invoice named after its number (e.g. `Invoice-SS-26-27-00001.pdf`). It includes seller and bill-to GSTINs, HSN, the CGST/SGST or IGST summary, the amount in words and a space for the authorised signatory, and long orders continue onto more pages. Customers can download only their own invoices; staff need order access.
+- **Search and export:** admin order search finds invoice numbers, and the order CSV includes the invoice number and date.
+- **Before launch:** `npm run db:clear-demo` also restarts numbering at 1, as long as no real invoice has been issued.
+- PDFs are made on the server with `pdfkit` (MIT). The fonts in `assets/fonts` (Noto Sans and Bodoni Moda, SIL Open Font License) have the ₹ sign.
+
 ### Urgency badges (always real data)
 
 Every message comes from live data, and each one can be switched off or tuned in Admin → Marketing → Urgency & Badges:
@@ -199,13 +208,13 @@ The end-to-end suite makes four admin login attempts. Admin login allows 10 atte
 **Results, last run (production build, freshly seeded database):**
 
 - Type check: clean. Production build: succeeds.
-- Unit tests: **32 / 32 passed.**
-  - Pricing: discount %, coupon rules (minimum, cap, scope, first order, free shipping), free-shipping threshold, COD fee, express delivery, validation rules (GSTIN check digit against a published sample, state match, mobile, PIN, email, website, company and billing schemas), GST split of inclusive prices, before-GST to customer price, order GST with coupon sharing that reconciles to the paisa.
+- Unit tests: **35 / 35 passed.**
+  - Pricing: discount %, coupon rules (minimum, cap, scope, first order, free shipping), free-shipping threshold, COD fee, express delivery, invoice numbering (financial-year change at midnight IST on 1 April, format, 16-character limit, amount in words in lakh/crore), validation rules (GSTIN check digit against a published sample, state match, mobile, PIN, email, website, company and billing schemas), GST split of inclusive prices, before-GST to customer price, order GST with coupon sharing that reconciles to the paisa.
   - Security: Razorpay payment signature and webhook verification; dev OTP is impossible in production; image type sniffing; HTML sanitising (script, event handler and `javascript:` removal); safe links; phone normalising; CSV formula-injection guard; role permissions; product validation.
-- End-to-end: **40 / 40 passed.**
-  - Customer, on a phone: home → search (live suggestions and no-results help) → category filter and sort → product (SKU, PIN delivery check) → offer countdown, low-stock note and GST line on real seeded data → guest wishlist → add to bag → cart persists after reload → coupon → login with OTP (auto-verified, straight back to checkout) → guest wishlist merged into the account → one-page checkout (bad PIN flagged and blocks the order; other-state GSTIN refused, Tamil Nadu GSTIN accepted; delivery and payment preselected) → online payment correctly refused without keys → Cash on Delivery → confirmation → My Orders and GST invoice billed to the business with its GSTIN → cancel order. No console errors.
-  - Admin, on desktop: login form → wrong password rejected → create category → add product with uploaded photo → publish → live on the store → GST breakdown in both price modes → Company & Billing validation (live errors, server refuses bad data, valid save) → Tax & GST and Urgency settings pages → edit price → store updated → update stock → order status, tracking and invoice → home builder → report CSV export → clean-up. No console errors.
-  - Security: anonymous admin API refused (401); cross-site POST blocked (403); Editor refused on orders; Support refused on catalogue edits; a fake image upload rejected.
+- End-to-end: **42 / 42 passed.**
+  - Customer, on a phone: home → search (live suggestions and no-results help) → category filter and sort → product (SKU, PIN delivery check) → offer countdown, low-stock note and GST line on real seeded data → guest wishlist → add to bag → cart persists after reload → coupon → login with OTP (auto-verified, straight back to checkout) → guest wishlist merged into the account → one-page checkout (bad PIN flagged and blocks the order; other-state GSTIN refused, Tamil Nadu GSTIN accepted; delivery and payment preselected) → online payment correctly refused without keys → Cash on Delivery → confirmation → My Orders and GST invoice billed to the business with its GSTIN → invoice number in the SS/26-27/00001 format → PDF download (real PDF, named after the invoice number) → cancel order. No console errors.
+  - Admin, on desktop: login form → wrong password rejected → create category → add product with uploaded photo → publish → live on the store → GST breakdown in both price modes → Company & Billing validation (live errors, server refuses bad data, valid save) → invoice numbering (preview, refuses going backwards and over-long formats, export has invoice numbers, admin PDF download) → Tax & GST and Urgency settings pages → edit price → store updated → update stock → order status, tracking and invoice → home builder → report CSV export → clean-up. No console errors.
+  - Security: anonymous invoice PDF downloads refused (401); anonymous admin API refused (401); cross-site POST blocked (403); Editor refused on orders; Support refused on catalogue edits; a fake image upload rejected.
   - Layout: no sideways scrolling at 390, 768, 1280 and 1440 px; admin usable on a phone.
 
 Bugs found and fixed during testing:
@@ -227,6 +236,7 @@ Bugs found and fixed during testing:
 - [ ] Change all four demo admin passwords, or delete those users and create real ones
 - [ ] Replace demo products, photos, banners and reviews with your own (all in /admin)
 - [ ] Edit About, Contact, Shipping, Returns, Privacy and Terms pages (Admin → Pages). The demo text is a starting point, not legal advice.
+- [ ] Invoice numbering format chosen (Company & Billing); `db:clear-demo` restarts it at 1
 - [ ] Company & Billing filled in (name, address, PIN, phone, email, website, GSTIN), and every category's GST rate and HSN code checked with your accountant (Admin → Company & Billing, Settings → Tax & GST, Categories)
 - [ ] Store name, support phone, email and WhatsApp in Admin → Settings → General
 - [ ] Delivery zones and PIN codes, shipping fees and free-shipping threshold checked

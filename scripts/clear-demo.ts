@@ -9,6 +9,9 @@ const db = new PrismaClient();
 
 async function main() {
   const orders = await db.order.deleteMany({ where: { isDemo: true } });
+  // Start real invoice numbering at 1 — but only if no real invoice has been issued yet.
+  const realInvoices = await db.order.count({ where: { invoiceNumber: { not: null } } });
+  if (!realInvoices) await db.invoiceCounter.deleteMany();
   const reviews = await db.review.deleteMany({ where: { isDemo: true } });
   // The seed records which customers/enquiries are demo; real customers are never touched.
   const marker = await db.setting.findUnique({ where: { key: "demo" } });
@@ -24,7 +27,7 @@ async function main() {
     await db.product.update({ where: { id: p.id }, data: { ratingAvg: Math.round((agg._avg.rating || 0) * 10) / 10, ratingCount: agg._count, soldCount: sold._sum.quantity || 0, viewCount: 0 } });
   }
   await db.notification.deleteMany({});
-  console.log(`Removed ${orders.count} demo orders, ${reviews.count} demo reviews, ${customers.count} demo customers, ${enquiries.count} demo enquiries.`);
+  console.log(`Removed ${orders.count} demo orders, ${reviews.count} demo reviews, ${customers.count} demo customers, ${enquiries.count} demo enquiries.${realInvoices ? "" : " Invoice numbering restarts at 1."}`);
 }
 
 main().finally(() => db.$disconnect());

@@ -10,7 +10,7 @@ export const GET = handler(async (req: Request) => {
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const orders = await db.order.findMany({ where: orderWhere(sp), orderBy: { placedAt: "desc" }, take: 20000, include: { items: { select: { quantity: true } } } });
   const rows = orders.map((o) => ({
-    order: o.orderNumber, placedAt: o.placedAt.toISOString(), status: o.status, payment: o.paymentStatus, method: o.paymentMethod,
+    order: o.orderNumber, invoice: o.invoiceNumber || "", invoiceDate: o.invoiceDate ? o.invoiceDate.toISOString().slice(0, 10) : "", placedAt: o.placedAt.toISOString(), status: o.status, payment: o.paymentStatus, method: o.paymentMethod,
     customer: o.shipName, phone: o.shipPhone, city: o.shipCity, pincode: o.shipPincode, items: o.items.reduce((s, i) => s + i.quantity, 0),
     billName: o.billName || o.shipName, billState: o.billState || o.shipState, billPincode: o.billPincode || o.shipPincode, customerGstin: o.billGstin || "", businessName: o.billBusinessName || "",
     subtotal: o.subtotal, discount: o.discount, coupon: o.couponCode || "", shipping: o.shippingFee, codFee: o.codFee, total: o.total,

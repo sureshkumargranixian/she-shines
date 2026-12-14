@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Order, OrderItem, OrderStatusHistory, ReturnRequest, Payment } from "@prisma/client";
-import { Check, ExternalLink, FileText } from "lucide-react";
+import { Check, Download, ExternalLink, FileText } from "lucide-react";
 import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, cn, formatDate, formatINR } from "@/lib/utils";
 import { getSettings } from "@/lib/settings";
 import { OrderActions } from "./OrderActions";
@@ -24,11 +24,17 @@ export async function OrderDetail({ order, compact = false }: { order: FullOrder
             <h1 className="font-display text-3xl">Order {order.orderNumber}</h1>
             <p className="mt-1 text-sm text-ink-soft">
               Placed {formatDate(order.placedAt, true)} · {PAYMENT_STATUS_LABEL[order.paymentStatus]}
+              {order.invoiceNumber && <> · Invoice {order.invoiceNumber}</>}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {order.status !== "PENDING" && (
+              <a href={`/api/account/orders/${encodeURIComponent(order.orderNumber)}/invoice`} download className="btn-gold btn-sm" data-testid="order-invoice-pdf">
+                <Download className="size-4" /> Download invoice
+              </a>
+            )}
             <Link href={`/account/orders/${order.orderNumber}/invoice`} target="_blank" className="btn-outline btn-sm">
-              <FileText className="size-4" /> Invoice
+              <FileText className="size-4" /> View
             </Link>
             <OrderActions orderNumber={order.orderNumber} canCancel={canCancel} canReturn={canReturn} items={order.items.map((i) => i.name)} />
           </div>

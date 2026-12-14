@@ -1,6 +1,6 @@
 import NextLink from "next/link";
 import { notFound } from "next/navigation";
-import { Printer } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import { requireAdminPage } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
 import { STATUS_FLOW } from "@/lib/orders";
@@ -30,7 +30,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
     <>
       <PageHeader
         title={`Order ${o.orderNumber}`}
-        description={`Placed ${formatDate(o.placedAt, true)} · ${o.items.reduce((s, i) => s + i.quantity, 0)} items`}
+        description={`Placed ${formatDate(o.placedAt, true)} · ${o.items.reduce((s, i) => s + i.quantity, 0)} items${o.invoiceNumber ? ` · Invoice ${o.invoiceNumber}` : ""}`}
         back={{ href: "/admin/orders", label: "Orders" }}
         actions={
           <>
@@ -38,6 +38,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             <StatusBadge status={o.status} />
             <StatusBadge status={o.paymentStatus} />
             <a href={`/admin/invoice/${o.id}`} target="_blank" rel="noopener" className="btn-outline btn-sm"><Printer className="size-4" /> Invoice</a>
+            {o.status !== "PENDING" && <a href={`/api/admin/orders/${o.id}/invoice`} download className="btn-gold btn-sm" data-testid="admin-invoice-pdf"><Download className="size-4" /> PDF</a>}
           </>
         }
       />

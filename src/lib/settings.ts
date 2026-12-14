@@ -93,6 +93,13 @@ export const SETTING_DEFAULTS = {
     gstin: "",
     website: "https://sheshines.in",
   },
+  /** Invoice numbering (Admin → Company & Billing). SS/26-27/00001 by default. */
+  invoice: {
+    prefix: "SS",
+    fyFormat: "short" as "long" | "short" | "none",
+    separator: "/" as "/" | "-",
+    padding: 5,
+  },
   tax: {
     /** Used when neither the product nor its category has a rate. */
     defaultGstRate: 18,

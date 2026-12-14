@@ -549,6 +549,9 @@ model Order {
   billBusinessName String?
   /// Seller (company) details as they were when the order was placed, so invoices never change later.
   seller           Json?
+  /// Sequential GST invoice number (e.g. SS/26-27/00001), issued when the order is confirmed.
+  invoiceNumber    String?       @unique
+  invoiceDate      DateTime?
   estimatedDelivery DateTime?
   courier        String?
   trackingNumber String?
@@ -732,4 +735,11 @@ model MessageLog {
   status    String // sent | failed | skipped
   error     String?
   createdAt DateTime @default(now())
+}
+
+/// Last invoice number used in each series (a series = prefix + financial year). Numbers never repeat or go backwards.
+model InvoiceCounter {
+  series    String   @id
+  last      Int      @default(0)
+  updatedAt DateTime @updatedAt
 }

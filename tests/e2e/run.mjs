@@ -231,6 +231,15 @@ async function customerJourney() {
     const html = await inv.text();
     expect(/Taxable value/.test(html) && /SGST|IGST/.test(html), "invoice should show the GST breakdown");
     expect(html.includes(TN_GSTIN) && html.includes("Glow Traders") && html.includes("Bill to") && html.includes("Ship to"), "invoice should bill the business with its GSTIN");
+    const num = html.match(/data-testid="invoice-number"[^>]*>([^<]+)</)?.[1] || "";
+    expect(/^SS\/\d{2}-\d{2}\/\d{5}$/.test(num), `invoice number should look like SS/26-27/00001, got "${num}"`);
+    // PDF download from the order page: a real PDF named after the invoice number.
+    await page.goto(`/account/orders/${orderNumber}`);
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("order-invoice-pdf").click()]);
+    expect(download.suggestedFilename() === `Invoice-${num.replace(/\//g, "-")}.pdf`, `pdf name ${download.suggestedFilename()}`);
+    const pdf = await page.request.get(`/api/account/orders/${orderNumber}/invoice`);
+    const bytes = Buffer.from(await pdf.body());
+    expect(pdf.ok() && pdf.headers()["content-type"] === "application/pdf" && bytes.subarray(0, 5).toString() === "%PDF-" && bytes.length > 5000, `pdf ${pdf.status()} ${bytes.length} bytes`);
   });
 
   await step("Customer can cancel a pending order", async () => {
@@ -368,6 +377,30 @@ async function adminJourney() {
     await page.getByText(/Company details saved/).first().waitFor({ timeout: 8000 });
   });
 
+  await step("Invoice numbering: preview, numbers can't go backwards, admin PDF download", async () => {
+    await page.goto("/admin/company");
+    const preview = page.getByTestId("invoice-next-preview");
+    await preview.waitFor();
+    expect(/^SS\/\d{2}-\d{2}\/\d{5}$/.test((await preview.textContent()) || ""), "next-number preview");
+    const status = await (await page.request.get("/api/admin/invoice-series")).json();
+    const back = await page.request.put("/api/admin/invoice-series", { data: { prefix: "SS", fyFormat: "short", separator: "/", padding: 5, nextNumber: Math.max(1, status.last) } });
+    expect(back.status() === 400 && /can't go backwards/.test((await back.json()).error), `going backwards should be refused, got ${back.status()}`);
+    const tooLong = await page.request.put("/api/admin/invoice-series", { data: { prefix: "SHESHN", fyFormat: "long", separator: "/", padding: 8 } });
+    expect(tooLong.status() === 400, "over 16 characters should be refused");
+    await page.locator("#inv-prefix").fill("SHESHN");
+    await page.getByRole("radio", { name: /^\d{4}-\d{2}$/ }).click();
+    await page.locator("#inv-padding").selectOption("8");
+    await page.getByText(/Too long/).first().waitFor();
+    await page.reload();
+    const orders = await (await page.request.get("/api/admin/orders/export")).text();
+    expect(/SS\/\d{2}-\d{2}\/\d{5}/.test(orders), "export should include invoice numbers");
+    await page.goto("/admin/orders?status=DELIVERED");
+    await page.locator("a[href^='/admin/orders/']").first().click();
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("admin-invoice-pdf").click()]);
+    expect(/^Invoice-SS-\d{2}-\d{2}-\d{5}\.pdf$/.test(dl.suggestedFilename()), `admin pdf ${dl.suggestedFilename()}`);
+    await shot(page, "a-invoice-series");
+  });
+
   await step("Tax & GST and Urgency settings pages load", async () => {
     for (const g of ["tax", "urgency"]) {
       const r = await page.goto(`/admin/settings/${g}`);
@@ -453,6 +486,14 @@ async function adminJourney() {
 
 async function permissions() {
   console.log("\nRoles & API protection");
+  await step("Invoice PDFs need the right login", async () => {
+    const ctx = await newContext();
+    const anon = await ctx.request.get("/api/account/orders/SS000/invoice");
+    const anonAdmin = await ctx.request.get("/api/admin/orders/x/invoice");
+    expect(anon.status() === 401 && anonAdmin.status() === 401, `anonymous invoice download should be refused, got ${anon.status()} / ${anonAdmin.status()}`);
+    await ctx.close();
+  });
+
   await step("Anonymous calls to admin APIs are refused", async () => {
     const c = await newContext();
     const r = await c.request.get("/api/admin/r/categories");

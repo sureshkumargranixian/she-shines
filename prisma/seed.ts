@@ -3,6 +3,7 @@ import { PrismaClient, type OrderStatus, type PaymentMethod } from "@prisma/clie
 import bcrypt from "bcryptjs";
 import { orderGst } from "../src/lib/pricing";
 import { SETTING_DEFAULTS } from "../src/lib/settings";
+import { assignInvoiceNumber } from "../src/lib/invoices";
 
 const db = new PrismaClient();
 const img = (k: string) => `/images/demo/${k}.webp`;
@@ -190,7 +191,7 @@ async function main() {
     db.cartItem.deleteMany(), db.cart.deleteMany(), db.wishlistItem.deleteMany(), db.review.deleteMany(), db.collectionProduct.deleteMany(),
     db.collection.deleteMany(), db.productImage.deleteMany(), db.productVariant.deleteMany(), db.product.deleteMany(), db.category.deleteMany(),
     db.brand.deleteMany(), db.attributeDefinition.deleteMany(), db.banner.deleteMany(), db.promoMessage.deleteMany(), db.priceCollection.deleteMany(),
-    db.coupon.deleteMany(), db.page.deleteMany(), db.faq.deleteMany(), db.menuItem.deleteMany(), db.setting.deleteMany(), db.searchTerm.deleteMany(),
+    db.coupon.deleteMany(), db.page.deleteMany(), db.faq.deleteMany(), db.menuItem.deleteMany(), db.setting.deleteMany(), db.searchTerm.deleteMany(), db.invoiceCounter.deleteMany(),
     db.searchLog.deleteMany(), db.deliveryZone.deleteMany(), db.bulkEnquiry.deleteMany(), db.notification.deleteMany(), db.contentDocument.deleteMany(),
     db.address.deleteMany(), db.otpRequest.deleteMany(), db.customer.deleteMany(), db.auditLog.deleteMany(), db.adminUser.deleteMany(), db.messageLog.deleteMany(),
     db.contactMessage.deleteMany(), db.webhookEvent.deleteMany(),
@@ -517,6 +518,9 @@ async function main() {
 
   // Remember which records are demo-only so `npm run db:clear-demo` can remove exactly these.
   const demoEnquiries = await db.bulkEnquiry.findMany({ select: { id: true } });
+  // Demo sales get invoice numbers in date order, as they would have in real life.
+  const sold = await db.order.findMany({ where: { status: { not: "PENDING" } }, orderBy: { placedAt: "asc" }, select: { id: true, placedAt: true } });
+  for (const o of sold) await assignInvoiceNumber(o.id, o.placedAt);
   await db.setting.create({ data: { key: "demo", value: { customerIds: customers.map((c) => c.id), enquiryIds: demoEnquiries.map((e) => e.id) } } });
 
   await db.notification.createMany({

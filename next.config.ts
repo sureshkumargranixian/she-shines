@@ -24,6 +24,10 @@ const csp = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // pdfkit reads its built-in font metrics from disk at runtime, so load it with Node's require.
+  serverExternalPackages: ["pdfkit"],
+  // Invoice PDF fonts are read with fs; make sure they ship with the server build.
+  outputFileTracingIncludes: { "/api/**/invoice*": ["./assets/fonts/**"] },
   images: {
     formats: ["image/avif", "image/webp"],
     qualities: [60, 75, 85],
