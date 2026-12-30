@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 function Badge({ n }: { n: number }) {
   if (!n) return null;
   return (
-    <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-rose px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-white">
+    // key on the count: the badge bumps each time it changes
+    <span key={n} className="animate-bump absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-rose px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-white">
       {n > 99 ? "99+" : n}
     </span>
   );

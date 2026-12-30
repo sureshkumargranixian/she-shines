@@ -1,26 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { Heart, Loader2, Plus, X } from "lucide-react";
+import { Check, Heart, Loader2, Plus, X } from "lucide-react";
 import { api, useStore } from "./StoreProvider";
 import { cn, formatINR } from "@/lib/utils";
 
 export function WishlistButton({ productId, name, className, size = "sm" }: { productId: string; name: string; className?: string; size?: "sm" | "lg" }) {
   const { wishlist, toggleWishlist } = useStore();
   const on = wishlist.has(productId);
+  const [burst, setBurst] = useState(0); // bumps on each save, replaying the pop
   return (
     <button
       type="button"
-      onClick={() => toggleWishlist(productId, name)}
+      onClick={() => {
+        if (!on) setBurst((b) => b + 1);
+        toggleWishlist(productId, name);
+      }}
       aria-pressed={on}
       aria-label={on ? `Remove ${name} from wishlist` : `Save ${name} to wishlist`}
       className={cn(
-        "grid place-items-center rounded-full transition active:scale-90",
+        "relative grid place-items-center rounded-full transition active:scale-90",
         size === "sm" ? "size-9 bg-white/90 shadow-soft backdrop-blur hover:bg-white" : "size-12 border border-line bg-white hover:border-ink/30",
         className,
       )}
     >
-      <Heart className={cn(size === "sm" ? "size-[18px]" : "size-5", on ? "fill-rose text-rose" : "text-ink")} strokeWidth={1.7} />
+      {burst > 0 && on && <span key={burst} aria-hidden className="burst absolute inset-0" />}
+      <Heart key={`h${burst}`} className={cn(size === "sm" ? "size-[18px]" : "size-5", on ? "fill-rose text-rose" : "text-ink", burst > 0 && on && "animate-pop")} strokeWidth={1.7} />
     </button>
   );
 }
@@ -31,6 +36,11 @@ export function QuickAdd({ productId, hasVariants, name }: { productId: string; 
   const { addToCart } = useStore();
   const [busy, setBusy] = useState(false);
   const [variants, setVariants] = useState<Variant[] | null>(null);
+  const [added, setAdded] = useState(false);
+  const flash = () => {
+    setAdded(true);
+    setTimeout(() => setAdded(false), 1400);
+  };
 
   async function onClick() {
     if (busy) return;
@@ -40,8 +50,8 @@ export function QuickAdd({ productId, hasVariants, name }: { productId: string; 
         const r = await api<{ variants: Variant[] }>(`/api/products/${productId}/variants`);
         setVariants(r.variants);
       } catch {}
-    } else {
-      await addToCart(productId);
+    } else if (await addToCart(productId)) {
+      flash();
     }
     setBusy(false);
   }
@@ -52,10 +62,13 @@ export function QuickAdd({ productId, hasVariants, name }: { productId: string; 
         type="button"
         onClick={onClick}
         aria-label={`Quick add ${name} to bag`}
-        className="absolute bottom-2.5 right-2.5 flex h-9 items-center gap-1.5 rounded-full bg-white/95 px-3 text-[12.5px] font-medium text-ink shadow-soft backdrop-blur transition hover:bg-ink hover:text-white md:translate-y-2 md:opacity-0 md:group-hover:translate-y-0 md:group-hover:opacity-100 md:focus-visible:translate-y-0 md:focus-visible:opacity-100"
+        className={cn(
+          "absolute bottom-2.5 right-2.5 flex h-9 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium shadow-soft backdrop-blur transition active:scale-90 md:focus-visible:translate-y-0 md:focus-visible:opacity-100",
+          added ? "bg-success text-white" : "bg-white/80 text-ink hover:bg-ink hover:text-white md:translate-y-2 md:opacity-0 md:group-hover:translate-y-0 md:group-hover:opacity-100",
+        )}
       >
-        {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-        <span className="hidden sm:inline">Add</span>
+        {busy ? <Loader2 className="size-4 animate-spin" /> : added ? <Check className="animate-pop size-4" /> : <Plus className="size-4 transition group-hover:rotate-90" />}
+        <span className="hidden sm:inline">{added ? "Added" : "Add"}</span>
       </button>
       {variants && (
         <div className="absolute inset-0 z-10 flex flex-col justify-end rounded-[var(--radius-card)] bg-ink/25 p-2 backdrop-blur-[2px] animate-fade" onClick={() => setVariants(null)}>
@@ -72,7 +85,10 @@ export function QuickAdd({ productId, hasVariants, name }: { productId: string; 
                   key={v.id}
                   disabled={v.stock <= 0}
                   onClick={async () => {
-                    if (await addToCart(productId, v.id)) setVariants(null);
+                    if (await addToCart(productId, v.id)) {
+                      setVariants(null);
+                      flash();
+                    }
                   }}
                   className="min-w-10 rounded-full border border-line px-2.5 py-1.5 text-xs hover:border-ink disabled:cursor-not-allowed disabled:text-muted disabled:line-through"
                   title={formatINR(v.price)}

@@ -67,6 +67,8 @@ export async function Header() {
         <div className="glass border-b border-line/80 px-4 pb-2.5 pt-0.5 md:hidden">
           <SearchBar placeholder={settings.header.searchPlaceholder} popular={popularTerms} showRecent={settings.search.showRecent} />
         </div>
+        {/* Reading progress, driven by scrolling (CSS only) */}
+        <div aria-hidden className="scroll-progress pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-champagne via-blush-deep to-champagne-deep" />
       </header>
       {settings.header.showLocationBar && <LocationBar prompt={settings.location.promptText} geo={settings.location.enableGeolocation} note={settings.location.serviceMessage} />}
       <MobileTabBar />

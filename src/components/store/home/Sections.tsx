@@ -1,7 +1,7 @@
 import { withBase } from "@/lib/base-path";
 import Image from "@/components/AppImage";
 import Link from "next/link";
-import { Truck, Wallet, RotateCcw, ShieldCheck, Gift, Sparkles, BadgeCheck, Headphones } from "lucide-react";
+import { ArrowUpRight, Truck, Wallet, RotateCcw, ShieldCheck, Gift, Sparkles, BadgeCheck, Headphones } from "lucide-react";
 import { safeHref } from "@/lib/utils";
 import { SectionHeading } from "../ProductRail";
 import { RailScroller } from "../RailScroller";
@@ -15,7 +15,7 @@ export function CategoryCircles({ categories }: { categories: Cat[] }) {
     <section aria-label="Shop categories" className="container-x pt-7 sm:pt-10">
       <div className="no-scrollbar -mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:gap-6 sm:px-6 lg:mx-0 lg:justify-center lg:px-0">
         {categories.map((c) => (
-          <Link key={c.id} href={`/c/${c.slug}`} className="group flex w-[76px] shrink-0 snap-start flex-col items-center gap-2 sm:w-[104px]">
+          <Link key={c.id} href={`/c/${c.slug}`} className="group flex w-[76px] shrink-0 snap-start flex-col items-center gap-2 transition duration-300 hover:-translate-y-1 active:scale-95 sm:w-[104px]">
             <span className="gem-ring rounded-full p-[2.5px] shadow-soft transition duration-300 group-hover:shadow-gold">
               <span className="block rounded-full bg-white p-[3px]">
                 <span className="relative block size-[66px] overflow-hidden rounded-full bg-mist sm:size-[92px]">
@@ -31,23 +31,42 @@ export function CategoryCircles({ categories }: { categories: Cat[] }) {
   );
 }
 
+/**
+ * Bento tile sizes that fill the grid with no gaps: the first tile is large,
+ * a few are wide so the last row is full (4 columns from tablet up, 2 on phones).
+ */
+function bentoSpans(n: number) {
+  const extra = (4 - ((n + 3) % 4)) % 4;
+  const wideAt = new Set([1, n - 1, Math.floor(n / 2)].filter((x) => x > 0 && x < n).slice(0, extra));
+  return Array.from({ length: n }, (_, i) => {
+    if (i === 0) return "col-span-2 row-span-2";
+    const phoneWide = (n - 1) % 2 === 1 && i === n - 1 ? "col-span-2 " : "";
+    return phoneWide + (wideAt.has(i) ? "md:col-span-2" : "md:col-span-1");
+  });
+}
+
 export function FeaturedCategories({ categories, title, subtitle, buttonLabel }: { categories: Cat[]; title?: string; subtitle?: string; buttonLabel?: string }) {
   if (!categories.length) return null;
+  const spans = bentoSpans(categories.length);
   return (
-    <section className="container-x py-8 sm:py-10">
+    <section className="container-x py-8 sm:py-12">
       <SectionHeading title={title} subtitle={subtitle} href="/categories" linkLabel="All categories" />
-      <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+      {/* Bento grid (.bento in globals.css); tile sizes from bentoSpans */}
+      <div className="bento">
         {categories.map((c, i) => (
-          <Link key={c.id} href={`/c/${c.slug}`} className={`group relative overflow-hidden rounded-[var(--radius-card)] bg-mist ${i === 0 ? "md:row-span-2" : ""}`}>
-            <div className={`relative ${i === 0 ? "aspect-[4/5] md:aspect-auto md:h-full" : "aspect-[4/5]"}`}>
-              {c.image && <Image src={c.image} alt={c.name} fill sizes="(max-width: 768px) 50vw, 25vw" className="object-cover transition duration-700 group-hover:scale-105" />}
-              <span className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/5 to-transparent" />
-              <span className="absolute inset-x-0 bottom-0 p-3.5 text-white sm:p-5">
-                <span className="block font-display text-lg leading-tight sm:text-2xl">{c.name}</span>
-                {c.description && <span className="mt-1 hidden text-[13px] text-white/80 line-clamp-2 sm:block">{c.description}</span>}
-                <span className="mt-2.5 inline-flex h-8 items-center rounded-full bg-white/95 px-3.5 text-[12.5px] font-medium text-ink transition group-hover:bg-blush">{buttonLabel || "Shop now"}</span>
+          <Link key={c.id} href={`/c/${c.slug}`} className={`${spans[i]} group relative isolate overflow-hidden rounded-[24px] bg-mist shadow-soft ring-1 ring-black/[.03] transition duration-500 hover:shadow-lift`}>
+            {c.image && <Image src={c.image} alt={c.name} fill sizes={i === 0 ? "(max-width: 768px) 100vw, 50vw" : "(max-width: 768px) 50vw, 25vw"} className="-z-10 object-cover transition duration-[1.1s] ease-out group-hover:scale-110" />}
+            <span className="absolute inset-0 -z-10 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
+            <span className="glass-panel absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-2 rounded-[18px] px-3.5 py-2.5 sm:inset-x-3 sm:bottom-3 sm:px-4 sm:py-3">
+              <span className="min-w-0">
+                <span className={`block line-clamp-2 font-display leading-tight text-ink ${i === 0 ? "text-xl sm:text-3xl" : "text-[15px] sm:text-xl"}`}>{c.name}</span>
+                {c.description && i === 0 && <span className="mt-0.5 hidden text-[13px] text-ink-soft line-clamp-1 sm:block">{c.description}</span>}
               </span>
-            </div>
+              <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-white transition duration-300 group-hover:translate-x-0.5 group-hover:bg-champagne-deep sm:size-9">
+                <ArrowUpRight className="size-4 transition duration-300 group-hover:rotate-45" />
+              </span>
+            </span>
+            <span className="sr-only">{buttonLabel || "Shop now"}</span>
           </Link>
         ))}
       </div>
@@ -88,14 +107,15 @@ type Budget = { id: string; label: string; slug: string; tagline: string | null;
 export function BudgetTiles({ items, title, subtitle }: { items: Budget[]; title?: string; subtitle?: string }) {
   if (!items.length) return null;
   return (
-    <section className="container-x py-8 sm:py-10">
+    <section className="container-x py-8 sm:py-12">
       <SectionHeading title={title} subtitle={subtitle} />
-      <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-        {items.map((b, i) => (
-          <Link key={b.id} href={`/budget/${b.slug}`} className="group relative flex min-h-[148px] flex-col justify-between overflow-hidden rounded-[22px] border border-line p-4 transition hover:border-champagne hover:shadow-gold sm:min-h-[180px] sm:p-6" style={{ background: i % 2 ? "linear-gradient(150deg,#fff 30%,#f7e1e1)" : "linear-gradient(150deg,#fff 30%,#efe2c9)" }}>
+      <div className="mesh relative grid grid-cols-2 gap-3 overflow-hidden rounded-[var(--radius-hero)] p-3 sm:gap-5 sm:p-5 lg:grid-cols-4">
+        <span aria-hidden className="orb -left-10 -top-10 size-48 bg-blush-deep/60" />
+        {items.map((b) => (
+          <Link key={b.id} href={`/budget/${b.slug}`} className="glass-panel lift group relative flex min-h-[148px] flex-col justify-between overflow-hidden rounded-[22px] p-4 sm:min-h-[190px] sm:p-6">
             {b.image && (
-              <span className="absolute -bottom-6 -right-6 size-28 overflow-hidden rounded-full ring-4 ring-white sm:size-36">
-                <Image src={b.image} alt="" fill sizes="144px" className="object-cover transition duration-500 group-hover:scale-110" />
+              <span className="absolute -bottom-6 -right-6 size-28 overflow-hidden rounded-full ring-4 ring-white/80 transition duration-500 group-hover:-rotate-6 group-hover:scale-110 sm:size-36">
+                <Image src={b.image} alt="" fill sizes="144px" className="object-cover" />
               </span>
             )}
             <span className="relative text-[13px] text-ink-soft">{b.tagline}</span>

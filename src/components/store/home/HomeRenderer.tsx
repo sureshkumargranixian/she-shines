@@ -10,6 +10,7 @@ import { RecentlyViewed } from "../RecentlyViewed";
 import { BulkOrderBanner } from "../BulkEnquiry";
 
 const now = () => new Date();
+const NO_REVEAL = new Set(["promo-strip", "hero", "category-circles"]);
 const activeWindow = () => ({ AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: now() } }] }, { OR: [{ endsAt: null }, { endsAt: { gte: now() } }] }] });
 
 async function renderSection(s: HomeSection) {
@@ -20,8 +21,11 @@ async function renderSection(s: HomeSection) {
       return <PromoStrip messages={messages} />;
     }
     case "hero": {
-      const slides = await db.banner.findMany({ where: { active: true, ...activeWindow() }, orderBy: { sortOrder: "asc" } });
-      return <HeroCarousel slides={slides} interval={Number(c.interval) || 5} />;
+      const [slides, cats] = await Promise.all([
+        db.banner.findMany({ where: { active: true, ...activeWindow() }, orderBy: { sortOrder: "asc" } }),
+        db.category.findMany({ where: { active: true, parentId: null }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, slug: true } }),
+      ]);
+      return <HeroCarousel slides={slides} interval={Number(c.interval) || 5} categories={cats} />;
     }
     case "category-circles": {
       const cats = await db.category.findMany({ where: { active: true, parentId: null }, orderBy: { sortOrder: "asc" } });
@@ -93,7 +97,8 @@ export async function HomeRenderer({ sections }: { sections: HomeSection[] }) {
   return (
     <>
       {rendered.map((node, i) => (
-        <div key={enabled[i].id} data-section={enabled[i].type}>
+        // Sections below the hero rise in as they scroll into view (CSS only; see .reveal).
+        <div key={enabled[i].id} data-section={enabled[i].type} className={NO_REVEAL.has(enabled[i].type) ? undefined : "reveal"}>
           {node}
         </div>
       ))}

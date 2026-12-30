@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Kinetic } from "./Kinetic";
 import type { ProductCardData } from "@/lib/catalog";
 import { ProductCard } from "./ProductCard";
 import { RailScroller } from "./RailScroller";
@@ -8,7 +9,9 @@ export function SectionHeading({ title, subtitle, href, linkLabel = "View all" }
   return (
     <div className="mb-5 flex items-end justify-between gap-4 sm:mb-7">
       <div>
-        <h2 className="section-title">{title}</h2>
+        <h2 className="section-title">
+          <Kinetic text={title} mode="scroll" />
+        </h2>
         {subtitle && <p className="mt-1 text-sm text-ink-soft sm:text-[15px]">{subtitle}</p>}
       </div>
       {href && (

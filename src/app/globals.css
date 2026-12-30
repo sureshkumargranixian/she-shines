@@ -102,7 +102,15 @@
     @apply rounded-[var(--radius-card)] bg-white border border-line;
   }
   .glass {
-    @apply bg-white/80 backdrop-blur-xl backdrop-saturate-150;
+    @apply bg-white/70 backdrop-blur-xl backdrop-saturate-150;
+  }
+  /* Frosted panel for text over imagery: light edge + soft depth */
+  .glass-panel {
+    @apply bg-white/55 backdrop-blur-2xl backdrop-saturate-150 border border-white/70;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 20px 50px -24px rgba(35, 28, 32, 0.35);
+  }
+  .glass-dark {
+    @apply bg-ink/35 backdrop-blur-xl backdrop-saturate-150 border border-white/25 text-white;
   }
   .h-display {
     @apply font-display font-medium tracking-[-0.01em] text-ink;
@@ -117,7 +125,11 @@
     scrollbar-width: none;
   }
   .gem-ring {
-    background: conic-gradient(from 210deg, #f3e6c8, #c6a36a, #f7e1e1, #b48d52, #efe2c9, #c6a36a, #f3e6c8);
+    background: conic-gradient(from var(--ring-angle, 210deg), #f3e6c8, #c6a36a, #f7e1e1, #b48d52, #efe2c9, #c6a36a, #f3e6c8);
+    transition: --ring-angle 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .group:hover .gem-ring {
+    --ring-angle: 570deg;
   }
   .prose-shine {
     @apply text-ink-soft leading-relaxed max-w-[68ch];
@@ -186,4 +198,272 @@
 }
 .animate-fade {
   animation: fade 0.2s ease both;
+}
+
+
+/* ---------- Motion & effects (all off with reduced motion) ---------- */
+@property --ring-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 210deg;
+}
+
+/* Light sweep across primary buttons on hover */
+.btn-primary,
+.btn-gold,
+.sweep {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.btn-primary::after,
+.btn-gold::after,
+.sweep::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+  pointer-events: none;
+}
+.btn-primary:hover::after,
+.btn-gold:hover::after,
+.sweep:hover::after {
+  transform: translateX(120%);
+}
+
+/* Soft mesh background with drifting orbs (hero stage) */
+.mesh {
+  background:
+    radial-gradient(60% 70% at 12% 20%, rgba(247, 225, 225, 0.95), transparent 60%),
+    radial-gradient(55% 60% at 90% 15%, rgba(239, 226, 201, 0.95), transparent 60%),
+    radial-gradient(70% 70% at 70% 100%, rgba(233, 185, 189, 0.55), transparent 60%),
+    #fbf8f6;
+}
+.orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(40px);
+  opacity: 0.6;
+  animation: orb-drift 16s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes orb-drift {
+  to {
+    transform: translate3d(30px, -24px, 0) scale(1.12);
+  }
+}
+
+/* 3D card deck */
+.deck {
+  perspective: 1400px;
+}
+.deck-stage {
+  transform-style: preserve-3d;
+  transform: rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg));
+  transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.deck-float {
+  transform-style: preserve-3d;
+  animation: deck-float 7s ease-in-out infinite;
+}
+@keyframes deck-float {
+  50% {
+    transform: translate3d(0, -12px, 0) rotateZ(-0.6deg);
+  }
+}
+.deck-card {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition:
+    transform 0.9s cubic-bezier(0.2, 0.75, 0.15, 1),
+    opacity 0.9s ease,
+    filter 0.9s ease;
+  will-change: transform;
+}
+.depth {
+  transform: translateZ(var(--z, 60px));
+}
+
+/* Kinetic words: each word rises and sharpens, staggered by --i */
+.kinetic .kw {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+.kinetic .kw > span {
+  display: inline-block;
+  animation: word-rise 0.9s cubic-bezier(0.2, 0.75, 0.15, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms + var(--d, 0ms));
+}
+@keyframes word-rise {
+  from {
+    transform: translateY(105%) rotate(4deg);
+    filter: blur(6px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    filter: none;
+    opacity: 1;
+  }
+}
+
+/* Category marquee */
+.marquee {
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee 38s linear infinite;
+}
+.marquee:hover .marquee-track {
+  animation-play-state: paused;
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.text-outline {
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(35, 28, 32, 0.55);
+}
+
+/* Bento grid */
+.bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: clamp(150px, 42vw, 210px);
+  grid-auto-flow: dense;
+  gap: 0.75rem;
+}
+@media (min-width: 768px) {
+  .bento {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: clamp(170px, 17vw, 240px);
+    gap: 1.25rem;
+  }
+}
+
+/* Micro-interactions */
+@keyframes pop {
+  40% {
+    transform: scale(1.35);
+  }
+  70% {
+    transform: scale(0.9);
+  }
+}
+.animate-pop {
+  animation: pop 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes burst {
+  from {
+    transform: scale(0.3);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+.burst::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 50% 8%, #b5485d 2px, transparent 3px),
+    radial-gradient(circle at 92% 50%, #c6a36a 2px, transparent 3px),
+    radial-gradient(circle at 50% 92%, #b5485d 2px, transparent 3px),
+    radial-gradient(circle at 8% 50%, #c6a36a 2px, transparent 3px),
+    radial-gradient(circle at 80% 18%, #e9b9bd 2px, transparent 3px),
+    radial-gradient(circle at 20% 82%, #e9b9bd 2px, transparent 3px);
+  animation: burst 0.6s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes bump {
+  30% {
+    transform: scale(1.45);
+  }
+  60% {
+    transform: scale(0.92);
+  }
+}
+.animate-bump {
+  animation: bump 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.lift {
+  transition:
+    transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1),
+    box-shadow 0.35s ease;
+}
+.lift:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-lift);
+}
+
+/* Scroll-driven: sections rise in, reading progress line. CSS only, so pages work without scripts. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: reveal-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+    .reveal-kinetic .kw > span {
+      animation: word-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 10% entry 70%;
+    }
+    .scroll-progress {
+      animation: grow-x linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
+}
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(36px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.scroll-progress {
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+@supports not (animation-timeline: scroll()) {
+  .scroll-progress {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb,
+  .deck-float,
+  .marquee-track {
+    animation: none !important;
+  }
+  .deck-stage {
+    transform: none !important;
+  }
 }

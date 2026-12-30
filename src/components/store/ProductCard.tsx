@@ -26,7 +26,7 @@ export async function ProductCard({ p, priority = false, className = "" }: { p: 
             <span className="grid h-full place-items-center font-display text-muted">SHE SHINES</span>
           )}
         </Link>
-        {badge && <span className="absolute left-2.5 top-2.5 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium text-ink shadow-soft backdrop-blur">{badge}</span>}
+        {badge && <span className="glass-panel absolute left-2.5 top-2.5 rounded-full px-2.5 py-1 text-[11px] font-medium text-ink">{badge}</span>}
         <WishlistButton productId={p.id} name={p.name} className="absolute right-2.5 top-2.5" />
         {soldOut ? (
           <span className="absolute inset-x-2.5 bottom-2.5 rounded-full bg-white/90 py-2 text-center text-xs font-medium text-ink-soft">Sold out</span>
